@@ -225,7 +225,17 @@
     }
   }
 
+  // Blender versions from fps-weapons.glb (PKP_*), baked to vertex colours for the
+  // shared toon material; null when the family is not loaded.
+  function glbPart(node) {
+    var F = NS.assets.glb && NS.assets.glb.family('weapons');
+    if (!F) return null;
+    try { return F.vcGeometry(node); } catch (e) { return null; }
+  }
+
   function gem(type) {
+    var gg = glbPart(type === 'shard' ? 'PKP_GEM_SHARD_Body' : type === 'core' ? 'PKP_GEM_CORE_Body' : 'PKP_GEM_CHIP_Body');
+    if (gg) return gg;
     var b = Bld();
     if (type === 'shard') {
       octa(b, 0.09, 0.22, 0.09, BUBBLE, '#FF9CC4');
@@ -242,6 +252,8 @@
 
   // ---------------------------------------------------------------- pickups
   function pickup(kind) {
+    var gp = glbPart(kind === 'health' ? 'PKP_HEALTH_Body' : kind === 'crate' ? 'PKP_CRATE_Body' : 'PKP_AMMO_Body');
+    if (gp) return gp;
     var b = Bld();
     if (kind === 'health') {
       b.cyl(0, 0, 0, 0.16, 0.16, 0.32, 14, HEALTH);
@@ -285,6 +297,12 @@
   // ---------------------------------------------------------------- weapon pedestal
   function pedestal() {
     var T = root.THREE, grp = new T.Group();
+    var gpd = glbPart('PKP_PEDESTAL_Body');
+    if (gpd) {
+      grp.name = 'WeaponPedestal';
+      grp.add(new T.Mesh(gpd, NS.assets.toon.worldMaterial()));
+      return grp;
+    }
     grp.name = 'WeaponPedestal';
     var base = Bld(), plate = Bld();
     base.cyl(0, 0, 0, 0.5, 0.55, 0.35, 14, GUN);

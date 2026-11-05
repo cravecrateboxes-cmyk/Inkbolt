@@ -1052,8 +1052,76 @@ def gloves(fam):
     A.socket('HAND_L', (0, 0, 0))
 
 
+# ------------------------------------------------------------------ pickups (brief 3.2: in fps-weapons)
+def pickups(fam):
+    # Chip: a teal hex-bolt coin with a Paper face highlight (the studio's hex device)
+    A = fam.asset('PKP_GEM_CHIP', budget=60)
+    p = A.part('Body')
+    hexa = [(0.12 * math.cos(PI / 6 + k * PI / 3), 0.12 * math.sin(PI / 6 + k * PI / 3)) for k in range(6)]
+    p.prism((0, 0, 0), hexa, 0.04, 'teal', axis='y', bev=0.0, side='teal_dark')
+    p.prism((0, 0.021, 0), [(x * 0.55, z * 0.55) for (x, z) in hexa], 0.002, 'mint', axis='y', bev=0.0, hull=False)
+    A.place(p)
+    # Shard: a pink crystal with a small side crystal
+    A = fam.asset('PKP_GEM_SHARD', budget=120)
+    p = A.part('Body')
+    p.lathe((0, 0, 0), [(0, -0.22), (0.09, -0.05), (0.09, 0.05), (0, 0.22)], None, n=6,
+            cols=['shard_dark', 'shard', 'shard_hi'], sharp=20,
+            face_col=lambda k, a: 'paper' if (k == 1 and 0.0 < (a % TAU) < 1.1) else None)
+    p.lathe((0.08, -0.07, 0.02), [(0, -0.1), (0.04, -0.02), (0.04, 0.02), (0, 0.1)], None, n=5,
+            cols=['shard_dark', 'shard', 'shard_hi'], sharp=20, rot=(0.0, 0.0, -0.6))
+    A.place(p)
+    # Core: a faceted gold gem in an amber ring
+    A = fam.asset('PKP_GEM_CORE', budget=200)
+    p = A.part('Body')
+    p.lathe((0, 0, 0), [(0, -0.2), (0.15, -0.03), (0.16, 0.0), (0.12, 0.07), (0, 0.08)], None, n=8,
+            cols=['gold_dark', 'gold', 'gold_hi', 'paper'], sharp=20)
+    p.torus((0, 0, 0), 0.2, 0.018, 'amber', n=12, m=3, hull=False)
+    A.place(p)
+    # Ammo box: Ammo Blue steel case, lid, Paper label, latch, brass rounds
+    A = fam.asset('PKP_AMMO', budget=300)
+    p = A.part('Body')
+    p.box((0, 0.1, 0), (0.5, 0.2, 0.3), 'ammo', bev=0.02)
+    p.box((0, 0.215, 0), (0.52, 0.04, 0.32), 'ammo_dark', bev=0.01)
+    p.box((0, 0.11, 0.152), (0.22, 0.09, 0.006), 'paper', bev=0.0, hull=False, wear=False)
+    p.box((0, 0.11, 0.156), (0.16, 0.02, 0.004), 'amber', bev=0.0, hull=False, wear=False)
+    p.box((0, 0.2, 0.165), (0.06, 0.05, 0.02), 'gunmetal', bev=0.0, hull=False)
+    for x in (-0.11, 0.0, 0.11):
+        p.cyl((x, 0.27, -0.06), 0.03, 0.08, 'gold', n=6, bev=0.0)
+    A.place(p)
+    # Health can: Health Green can with a Paper cross and a pull ring
+    A = fam.asset('PKP_HEALTH', budget=300)
+    p = A.part('Body')
+    p.lathe((0, 0, 0), [(0, 0), (0.15, 0), (0.165, 0.02), (0.165, 0.3), (0.15, 0.32), (0, 0.32)], None, n=10,
+            cols=['tin', 'tin_edge', 'health', 'tin_edge', 'tin'])
+    p.box((0, 0.17, 0.162), (0.05, 0.16, 0.012), 'paper', bev=0.0, hull=False, wear=False)
+    p.box((0, 0.17, 0.162), (0.16, 0.05, 0.012), 'paper', bev=0.0, hull=False, wear=False)
+    p.torus((0.04, 0.33, 0.0), 0.035, 0.008, 'chrome', n=6, m=3, hull=False)
+    A.place(p)
+    # Grenade crate: Tangerine crate with Gunmetal bands and two Frag Cans on top
+    A = fam.asset('PKP_CRATE', budget=300)
+    p = A.part('Body')
+    p.box((0, 0.12, 0), (0.6, 0.24, 0.4), 'tangerine', bev=0.02)
+    p.box((0, 0.12, 0), (0.62, 0.05, 0.42), 'gunmetal', bev=0.0, hull=False)
+    p.box((0, 0.12, 0.205), (0.12, 0.12, 0.006), 'ink', bev=0.0, hull=False, wear=False)
+    for x in (-0.12, 0.12):
+        p.cyl((x, 0.3, 0.0), 0.06, 0.12, 'olive', n=8, bev=0.0)
+        p.cyl((x, 0.3, 0.0), 0.062, 0.02, 'amber', n=8, bev=0.0, hull=False, wear=False)
+    A.place(p)
+    # Weapon pedestal: Gunmetal plinth, Amber band, Paper plate, Pop Teal ring, hex bolts
+    A = fam.asset('PKP_PEDESTAL', budget=600)
+    p = A.part('Body')
+    p.cyl((0, 0.175, 0), 0.55, 0.35, 'gunmetal', n=12, r2=0.5, bev=0.0)
+    p.cyl((0, 0.22, 0), 0.535, 0.05, 'amber', n=12, bev=0.0, hull=False, wear=False, caps=False)
+    p.cyl((0, 0.38, 0), 0.45, 0.06, 'paper', n=12, bev=0.012)
+    p.torus((0, 0.415, 0), 0.4, 0.03, 'teal', n=14, m=3, hull=False)
+    for k in range(6):
+        a = k * TAU / 6
+        p.rivet((0.5 * math.cos(a), 0.3, 0.5 * math.sin(a)), (math.cos(a), 0.5, math.sin(a)), 0.03, 'chrome')
+    A.place(p)
+
+
 WEAPONS = [pip, handcannon, twintap, buzz, whisk, hornet, rivet, triplet, longtom, brick, needle, cancannon,
-           katana, fireaxe, scrapper, throwables, gloves]
+           katana, fireaxe, scrapper, throwables, gloves, pickups]
 
 
 def build(only=None):

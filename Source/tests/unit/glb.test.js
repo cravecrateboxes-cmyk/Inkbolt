@@ -95,7 +95,8 @@ test('fps-weapons.glb: all 15 weapons with parts, sockets and actions; gloves an
     if (w.cls === 'sniper' || w.id === 'longtom') assert.ok(ix.nodes.has(root + '_SCOPE'), root + '_SCOPE');
   }
   for (const n of ['ARMS_GloveR', 'ARMS_GloveL', 'ARMS_FistR', 'THR_FRAG_Body', 'THR_FLASH_Body',
-    'PRJ_ROCKET_Body', 'PRJ_JAR_Body', 'PRJ_BOLT_Body']) assert.ok(ix.nodes.has(n), n);
+    'PRJ_ROCKET_Body', 'PRJ_JAR_Body', 'PRJ_BOLT_Body', 'PKP_GEM_CHIP_Body', 'PKP_GEM_SHARD_Body', 'PKP_GEM_CORE_Body',
+    'PKP_AMMO_Body', 'PKP_HEALTH_Body', 'PKP_CRATE_Body', 'PKP_PEDESTAL_Body']) assert.ok(ix.nodes.has(n), n);
 });
 
 test('fps-bosses.glb: every boss and every part the boss AI looks up', () => {
