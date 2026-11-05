@@ -618,6 +618,7 @@ BOSSES = [skimmer, tank, colossus, compactor]
 
 def build(only=None):
     fam = Family('bosses', 'fps-bosses.glb', hull=0.025, bev=0.03, ao_dist=0.5)
+    fam.frame_step = 3
     for fn in BOSSES:
         if only and fn.__name__ not in only:
             continue

@@ -50,6 +50,17 @@ def Z():
     return ((0, 0, 0), (0, 0, 0))
 
 
+def about(pivot, dr):
+    """dloc that makes the rotation dr (YXZ Euler) turn about pivot instead of the origin."""
+    from mathutils import Euler, Vector
+    P = Vector(pivot)
+    return tuple(P - Euler(dr, 'YXZ').to_matrix() @ P)
+
+
+def addv(a, b):
+    return tuple(a[i] + b[i] for i in range(3))
+
+
 # ------------------------------------------------------------------ shared details
 def sensor_bar(p, at, w, h=0.035, depth=0.03, col='amber'):
     """Single horizontal sensor slot in a dark bezel, facing +Z."""
@@ -178,6 +189,9 @@ def crawler(fam):
     for k in range(4):
         th = PI / 4 + k * PI / 2
         legs.append(A.place(leg, (0.29 * math.cos(th), 0.38, 0.29 * math.sin(th)), (0, -th, 0), index=k))
+    A.attach(lid_n, body_n)
+    for n in legs:
+        A.attach(n, body_n, 'translate')
     A.socket('CORE', (0, 0.55, 0.3))
     A.socket('GUN', (0, 0.6, 0.32))
     A.socket('LAMP', (0.05, 1.03, -0.27))
@@ -310,6 +324,9 @@ def gunner(fam):
     gun_n = A.place(gun, (0.39, 1.02, 0.04))
     wl = A.place(wheel, (-0.36, 0.12, -0.3), index=0)
     wr = A.place(wheel, (0.36, 0.12, -0.3), index=1)
+    for n in (lid_n, gun_n, wl, wr):
+        A.attach(n, body_n)
+    AXLE = (0, 0.12, -0.3)
     A.socket('CORE', (0, 1.0, 0.33))
     A.socket('GUN', (0.48, 1.02, 0.78))
     A.socket('LAMP', (-0.28, 1.47, -0.36))
@@ -324,7 +341,8 @@ def gunner(fam):
     def walk(t):
         spin = -TAU * t * 1.0
         return {
-            body_n.name: ((0, 0.015 * abs(osc(t, 0.5)), 0), (-0.12, 0, 0.04 * osc(t, 1.0))),
+            body_n.name: (addv(about(AXLE, (-0.12, 0, 0.04 * osc(t, 1.0))), (0, 0.012 * abs(osc(t, 0.5)), 0)),
+                          (-0.12, 0, 0.04 * osc(t, 1.0))),
             lid_n.name: ((0, 0, 0), (-0.05 - 0.09 * max(0.0, osc(t, 0.5)), 0, 0)),
             gun_n.name: ((0, 0, 0), (0.08 + 0.04 * osc(t, 0.5), 0.05 * osc(t, 1.0), 0)),
             wl.name: ((0, 0, 0), (spin, 0, 0)),
@@ -360,7 +378,7 @@ def gunner(fam):
     def death(t):
         d = win(t, 0.0, 0.55)
         return {
-            body_n.name: ((0, 0, -0.35 * d), (-1.35 * d, 0, 0.1 * d)),
+            body_n.name: (about(AXLE, (-1.35 * d, 0, 0.1 * d)), (-1.35 * d, 0, 0.1 * d)),
             lid_n.name: ((0, 0, 0), (-1.2 * d, 0, 0)),
             gun_n.name: ((0, 0, 0), (1.0 * d, 0.4 * d, 0)),
         }
@@ -426,6 +444,7 @@ def bomber(fam):
     roller.cyl((0.0, 0, 0), 0.07, 0.4, 'midsteel', n=6, axis='x', bev=0.0, hull=False)
     body_n = A.place(body)
     rol_n = A.place(roller, (0, 0.17, 0))
+    A.attach(rol_n, body_n, 'translate')
     A.socket('CORE', (0, 0.5, 0.32))
     A.socket('GUN', (0, 0.6, 0.34))
     A.socket('LAMP', (0.05, 1.37, -0.08))
@@ -434,7 +453,8 @@ def bomber(fam):
         return {body_n.name: ((0, 0, 0), (0.03 * osc(t, 2.0), 0, 0.05 * osc(t, 1.0)))}
 
     def walk(t):
-        return {body_n.name: ((0, 0.01 * abs(osc(t, 0.5)), 0), (0.16, 0, 0.09 * osc(t, 1.0))),
+        dr = (0.16, 0, 0.09 * osc(t, 1.0))
+        return {body_n.name: (addv(about((0, 0.17, 0), dr), (0, 0.01 * abs(osc(t, 0.5)), 0)), dr),
                 rol_n.name: ((0, 0, 0), (TAU * t, 0, 0))}
 
     def windup(t):
@@ -511,6 +531,9 @@ def tosser(fam):
     tl = A.place(tread, (-0.37, 0.14, 0), index=0)
     tr = A.place(tread, (0.37, 0.14, 0), index=1)
     arm_n = A.place(arm, (0, 0.66, -0.3), (-2.1, 0, 0))
+    A.attach(arm_n, body_n)
+    A.attach(tl, body_n, 'translate')
+    A.attach(tr, body_n, 'translate')
     A.socket('CORE', (0, 0.7, 0.34))
     A.socket('GUN', (0, 1.2, -0.78))
     A.socket('LAMP', (0.28, 0.67, -0.44))
@@ -609,6 +632,9 @@ def shieldbot(fam):
     wl = A.place(wheel, (-0.32, 0.13, 0), index=0)
     wr = A.place(wheel, (0.32, 0.13, 0), index=1)
     sh_n = A.place(shield, (0, 0.78, 0.62))
+    A.attach(sh_n, body_n)
+    A.attach(wl, body_n, 'translate')
+    A.attach(wr, body_n, 'translate')
     A.socket('CORE', (0, 0.9, -0.38))
     A.socket('GUN', (0, 0.78, 0.7))
     A.socket('LAMP', (-0.24, 1.51, -0.28))
@@ -692,6 +718,8 @@ def drone(fam):
     for k in range(4):
         a = PI / 4 + k * PI / 2
         rot_n.append(A.place(rotor, (0.4 * math.cos(a), 0.47, 0.4 * math.sin(a)), (0, a, 0), index=k))
+    for n in rot_n:
+        A.attach(n, body_n)
     A.socket('CORE', (0, 0.3, 0.2))
     A.socket('GUN', (0, -0.04, 0.28))
     A.socket('LAMP', (-0.06, 0.63, -0.1))
@@ -805,6 +833,11 @@ def bruiser(fam):
               A.place(stack, (0.12, 2.14, -0.5), (-0.7, 0.6, 0.35), index=1)]
     legs = [A.place(leg, (x, 0.9, z), index=i)
             for i, (x, z) in enumerate(((-0.6, -0.42), (0.6, -0.42), (-0.6, 0.42), (0.6, 0.42)))]
+    A.attach(lid_n, body_n)
+    for n in stacks:
+        A.attach(n, body_n)
+    for n in legs:
+        A.attach(n, body_n, 'translate')
     A.socket('CORE', (0, 1.32, 0.66))
     A.socket('GUN', (0, 1.3, 0.8))
     A.socket('LAMP', (-0.64, 2.52, -0.55))
@@ -836,11 +869,12 @@ def bruiser(fam):
         c = win(t, 0.0, 0.75)
         rumble = 0.012 * osc(t, 0.05) * win(t, 0.3, 0.9)
         p = stacks_pose(t, 0.12 * c + 0.03)
-        p[body_n.name] = ((rumble, 0.25 * c, -0.08 * c), (-0.3 * c, 0, 0))
+        dr = (-0.22 * c, 0, 0)
+        p[body_n.name] = (addv(about((0, 0.9, -0.42), dr), (rumble, -0.1 * c, -0.06 * c)), dr)
         p[lid_n.name] = ((0, 0, 0), (-0.55 * c, 0, 0))
         for i, n in enumerate(legs):
             back = i < 2
-            p[n.name] = ((0, 0.0, 0), ((-0.25 if back else 0.3) * c, 0, 0))
+            p[n.name] = ((0, 0.0, 0), ((-0.12 if back else 0.32) * c, 0, (0.12 if i % 2 else -0.12) * c))
         return p
 
     def attack(t):
@@ -848,7 +882,8 @@ def bruiser(fam):
         rec = win(t, 0.25, 0.7)
         s = k * (1 - rec)
         p = stacks_pose(t, 0.05)
-        p[body_n.name] = ((0, 0.25 * (1 - k) - 0.12 * s, 0.12 * s), (-0.3 * (1 - k) + 0.35 * s, 0, 0))
+        dr = (-0.22 * (1 - k) + 0.3 * s, 0, 0)
+        p[body_n.name] = (addv(about((0, 0.9, 0.42), dr), (0, -0.1 * (1 - k) - 0.06 * s, 0.16 * s)), dr)
         p[lid_n.name] = ((0, 0, 0), (-0.55 * (1 - k) + 0.12 * bump(t, 0.1, 0.16, 0.4), 0, 0))
         for i, n in enumerate(legs):
             p[n.name] = ((0, 0, 0), (0.25 * s * (1 if i >= 2 else -1), 0, 0))
@@ -928,6 +963,8 @@ def hive(fam):
     body_n = A.place(body)
     lid_n = A.place(lid, (0, 1.28, -0.56), (-0.35, 0, 0))
     st_n = A.place(stack, (0, 1.2, 0.0))
+    A.attach(lid_n, body_n)
+    A.attach(st_n, body_n)
     A.socket('CORE', (0, 1.0, 0.5))
     A.socket('GUN', (0, 0.16, 0.55))
     A.socket('LAMP', (0.38, 1.6, -0.44))
@@ -972,6 +1009,7 @@ BOTS = [crawler, gunner, bomber, tosser, shieldbot, drone, bruiser, hive]
 
 def build(only=None):
     fam = Family('bots', 'fps-bots.glb', hull=0.015, bev=0.012, ao_dist=0.22)
+    fam.frame_step = 2   # 15 fps keys; the game samples and interpolates
     for fn in BOTS:
         if only and fn.__name__ not in only:
             continue

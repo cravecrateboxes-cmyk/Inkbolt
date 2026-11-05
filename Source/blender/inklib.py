@@ -720,6 +720,12 @@ class Asset:
             out.append('%s %d+%d%s' % (p.short, tri_count(p.bm), tri_count(p.hbm), (' x%d' % k) if k > 1 else ''))
         return ', '.join(out)
 
+    def attach(self, child, parent, mode='rigid'):
+        """child node follows parent's action motion ('rigid' or 'translate')."""
+        if not hasattr(self, 'attach_map'):
+            self.attach_map = {}
+        self.attach_map[child.name] = (parent.name, mode)
+
     def action(self, short, length, fn, step=1, loop=False):
         """fn(t) -> {node_name: (dloc, drot_euler_xyz)}; deltas in the node's rest frame."""
         self.actions.append((self.name.split('_', 1)[-1] + '_' + short, length, fn, step, loop))
@@ -732,6 +738,7 @@ class Family:
         self.hull = hull
         self.bev = bev
         self.ao_dist = ao_dist
+        self.frame_step = 1   # exporter sampling step (frames at 30 fps)
         self.pal = Palette(name)
         self.assets = []
 
@@ -911,12 +918,26 @@ def bake_actions(asset):
         samples = list(range(0, frames + 1, step))
         if samples[-1] != frames:
             samples.append(frames)
+        attach = getattr(asset, 'attach_map', {})
         for f in samples:
             t = f / FPS
             pose = fn(t)
+            mats = {}
             for nm, (dl, dr) in pose.items():
                 if nm not in byname:
                     raise KeyError('%s: no node %s' % (aname, nm))
+                n = byname[nm]
+                # dloc is in the parent (asset) frame, drot in the node's own rest frame
+                mats[nm] = Matrix.Translation(Vector(dl)) @ n.matrix() @ Euler(dr, 'YXZ').to_matrix().to_4x4()
+            # attached parts ride on their parent's motion (rigidly, or translation only)
+            for ch, (par, mode) in attach.items():
+                if par not in mats:
+                    continue
+                delta = mats[par] @ byname[par].matrix().inverted()
+                if mode == 'translate':
+                    delta = Matrix.Translation(delta.to_translation())
+                mats[ch] = delta @ mats.get(ch, byname[ch].matrix())
+            for nm, Mg in mats.items():
                 n = byname[nm]
                 o = n.obj
                 if nm not in slots:
@@ -926,7 +947,6 @@ def bake_actions(asset):
                     ad.action_slot = slot
                     slots[nm] = slot
                     touched.add(nm)
-                Mg = n.matrix() @ Matrix.Translation(Vector(dl)) @ Euler(dr, 'YXZ').to_matrix().to_4x4()
                 Mb = g2b(Mg)
                 loc, q, sc = Mb.decompose()
                 if nm in prevq:
@@ -983,7 +1003,7 @@ def export_family(fam, out_dir, report):
         export_apply=True, export_texcoords=True, export_normals=True, export_tangents=False,
         export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_cameras=False,
         export_lights=False, export_extras=True, export_animations=True,
-        export_animation_mode='ACTIONS', export_force_sampling=True, export_frame_step=1,
+        export_animation_mode='ACTIONS', export_force_sampling=True, export_frame_step=getattr(fam, 'frame_step', 1),
         export_optimize_animation_size=True, export_image_format='AUTO',
         export_materials='EXPORT')
     return raw
