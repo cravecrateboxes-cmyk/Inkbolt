@@ -244,6 +244,7 @@
   function parse(name, buf) {
     return new Promise(function (resolve, reject) {
       var L = new root.THREE.GLTFLoader();
+      if (root.MeshoptDecoder && L.setMeshoptDecoder) L.setMeshoptDecoder(root.MeshoptDecoder);
       L.parse(buf, '', function (g) { resolve(g); }, function (e) { reject(e); });
     });
   }

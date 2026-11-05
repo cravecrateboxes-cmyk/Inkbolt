@@ -85,6 +85,7 @@ function build() {
   const three = read(path.join(VENDOR, 'three.min.js'));
   const bgu = read(path.join(VENDOR, 'BufferGeometryUtils.js'));
   const gltf = read(path.join(VENDOR, 'GLTFLoader.js'));
+  const meshopt = read(path.join(VENDOR, 'meshopt_decoder.js'));
   // Blender GLB families (Source/assets/fps-*.glb), embedded as base64 (brief 4.2)
   const glbJs = glbEmbed();
   const cssRaw = read(path.join(SRC, 'src/ui/ui.css'));
@@ -140,6 +141,8 @@ ${safeInline(three)}
 ${safeInline(bgu)}
 /* GLTFLoader r128 (MIT) */
 ${safeInline(gltf)}
+/* meshoptimizer decoder (MIT) */
+${safeInline(meshopt)}
 ${glbJs}
 ${safeInline(gameJs)}
 </script>

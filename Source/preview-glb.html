@@ -16,6 +16,7 @@
 <div id="cap">Loading</div>
 <script src="../vendor/three.min.js"></script>
 <script src="../vendor/GLTFLoader.js"></script>
+<script src="../vendor/meshopt_decoder.js"></script>
 <script src="src/assets/toon.js"></script>
 <script src="src/assets/geom.js"></script>
 <script src="src/assets/glb.js"></script>
@@ -167,8 +168,26 @@
     document.getElementById('cap').textContent = id + '  ' + (clipName || 'rest') + (clipName ? ' t=' + tClip : '');
   }
 
-  INK.assets.glb.load(['bots', 'weapons']).then(function () {
-    if (view === 'weapons') weaponsGrid();
+  function bossGrid() {
+    var ids = q.get('id') ? [q.get('id')] : ['skimmer', 'tank', 'colossus', 'compactor'];
+    var t = parseFloat(q.get('t') || '0'), open = parseFloat(q.get('open') || '0');
+    ids.forEach(function (id, i) {
+      var m = INK.assets.bosmodels.build(id);
+      m.group.position.set(ids.length > 1 ? (i - 1.5) * 7.2 : 0, 0, 0);
+      m.group.rotation.y = yawAll;
+      if (m.animate) m.animate(t, 1, open);
+      scene.add(m.group);
+      blob(m.group.position.x, 0, 2.4);
+    });
+    cam.fov = ids.length > 1 ? 40 : 34; cam.updateProjectionMatrix();
+    if (ids.length > 1) { cam.position.set(0, 9, 30); cam.lookAt(0, 1.8, 0); }
+    else { cam.position.set(0, 4.5, 13); cam.lookAt(0, 2.0, 0); }
+    document.getElementById('cap').textContent = 'fps-bosses.glb' + (open ? ' core open' : '');
+  }
+
+  INK.assets.glb.load(['bots', 'weapons', 'bosses']).then(function () {
+    if (view === 'bosses') bossGrid();
+    else if (view === 'weapons') weaponsGrid();
     else if (view === 'wpn') weaponOne(q.get('id') || 'pip');
     else
     if (view === 'bots') grid();

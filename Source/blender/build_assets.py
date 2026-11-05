@@ -16,6 +16,8 @@ the palette, bevelled primitives, hull bake, AO bake, actions and export.
 """
 import argparse
 import os
+import shutil
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,6 +51,20 @@ def run(name, only=None, keep_raw=False):
     raw_size = os.path.getsize(raw)
     if not keep_raw:
         os.remove(raw)
+    # optional EXT_meshopt_compression: adopted only when it saves >= 30% (brief 3.4)
+    node = shutil.which('node')
+    tool = os.path.join(os.path.dirname(HERE), 'tools', 'meshopt_glb.js')
+    if node and os.path.exists(tool):
+        tmp = out + '.meshopt'
+        r = subprocess.run([node, tool, out, tmp], capture_output=True, text=True)
+        if r.returncode == 0 and os.path.exists(tmp) and os.path.getsize(tmp) <= size * 0.7:
+            print(r.stdout.strip())
+            os.replace(tmp, out)
+            size = os.path.getsize(out)
+        else:
+            print('meshopt skipped: ' + (r.stdout + r.stderr).strip())
+            if os.path.exists(tmp):
+                os.remove(tmp)
     print('\n== %s: %s  %.1f KB (raw %.1f KB), palette %d cells' % (
         name, fam.glb_name, size / 1024.0, raw_size / 1024.0, len(fam.pal.names)))
     bad = 0

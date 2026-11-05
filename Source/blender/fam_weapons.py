@@ -936,12 +936,12 @@ def katana(fam):
         body.box((0, my, mz), (0.009, 0.004, math.hypot(b[0] - a[0], b[1] - a[1])), 'sky', bev=0.0, hull=False,
                  wear=False, rot=(-ang, 0, 0))
     body.frame(None)
-    A.place(body)
+    bn = A.place(body)
     tipM = M_at((0, 0, 0.09), (-0.06, -0.55, 0)) @ M_at((0, 0, -0.09))
     A.socket('MUZZLE', tuple(tipM @ Vector((0, 0.07, 0.97))))
     A.socket('HAND_R', (0, 0, 0))
     A.socket('HAND_L', (0, 0, -0.12))
-    A.action('Idle', 2.0, lambda t: {}, loop=True, step=30)
+    A.action('Idle', 2.0, lambda t: {bn.name: ((0, 0, 0), (0, 0, 0))}, loop=True, step=30)
 
 
 def fireaxe(fam):
@@ -958,11 +958,11 @@ def fireaxe(fam):
     body.box((0, 0.0, 0.56), (0.034, 0.07, 0.12), 'gunmetal', bev=0.005)
     body.box((0.0155, 0.12, 0.62), (0.003, 0.03, 0.05), 'paper', bev=0.0, hull=False, wear=False, sym=True)
     body.bolt((0.018, 0.0, 0.56), (1, 0, 0), 0.008)
-    A.place(body)
+    bn = A.place(body)
     A.socket('MUZZLE', (0, 0.12, 0.7))
     A.socket('HAND_R', (0, 0, 0))
     A.socket('HAND_L', (0, 0, -0.12))
-    A.action('Idle', 2.0, lambda t: {}, loop=True, step=30)
+    A.action('Idle', 2.0, lambda t: {bn.name: ((0, 0, 0), (0, 0, 0))}, loop=True, step=30)
 
 
 # ------------------------------------------------------------------ throwables, projectiles
