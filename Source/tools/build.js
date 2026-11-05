@@ -24,6 +24,7 @@ const FILES = [
   'src/core/levelgen.js',
   'src/assets/toon.js',
   'src/assets/geom.js',
+  'src/assets/glb.js',
   'src/assets/bots.js',
   'src/assets/weaponmodels.js',
   'src/assets/kits.js',
@@ -57,8 +58,23 @@ function check() {
   }
   if (!exists(path.join(SRC, 'src/ui/ui.css'))) { console.log('MISSING src/ui/ui.css'); missing++; }
   if (!exists(path.join(VENDOR, 'three.min.js'))) { console.log('MISSING vendor/three.min.js'); missing++; }
+  if (!exists(path.join(VENDOR, 'GLTFLoader.js'))) { console.log('MISSING vendor/GLTFLoader.js'); missing++; }
   console.log(missing ? missing + ' missing files' : 'all ' + (FILES.length + 2) + ' source files present');
   process.exit(missing ? 1 : 0);
+}
+
+const GLB_FAMILIES = ['bots', 'weapons', 'bosses'];
+
+function glbEmbed() {
+  const parts = [];
+  for (const fam of GLB_FAMILIES) {
+    const p = path.join(SRC, 'assets', 'fps-' + fam + '.glb');
+    if (!exists(p)) { console.log('note: ' + path.relative(ROOT, p) + ' missing, ' + fam + ' use procedural models'); continue; }
+    const b64 = fs.readFileSync(p).toString('base64');
+    parts.push(JSON.stringify(fam) + ':' + JSON.stringify(b64));
+    console.log('embedded fps-' + fam + '.glb  ' + (fs.statSync(p).size / 1024).toFixed(0) + ' KB');
+  }
+  return 'window.INK_GLB={' + parts.join(',') + '};';
 }
 
 function safeInline(code) {
@@ -68,6 +84,10 @@ function safeInline(code) {
 function build() {
   const three = read(path.join(VENDOR, 'three.min.js'));
   const bgu = read(path.join(VENDOR, 'BufferGeometryUtils.js'));
+  const gltf = read(path.join(VENDOR, 'GLTFLoader.js'));
+  const meshopt = read(path.join(VENDOR, 'meshopt_decoder.js'));
+  // Blender GLB families (Source/assets/fps-*.glb), embedded as base64 (brief 4.2)
+  const glbJs = glbEmbed();
   const cssRaw = read(path.join(SRC, 'src/ui/ui.css'));
 
   let fontB64 = '';
@@ -119,6 +139,11 @@ ${platformTag}<script>
 ${safeInline(three)}
 /* BufferGeometryUtils (MIT) */
 ${safeInline(bgu)}
+/* GLTFLoader r128 (MIT) */
+${safeInline(gltf)}
+/* meshoptimizer decoder (MIT) */
+${safeInline(meshopt)}
+${glbJs}
 ${safeInline(gameJs)}
 </script>
 </body>

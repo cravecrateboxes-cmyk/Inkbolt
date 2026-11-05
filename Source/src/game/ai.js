@@ -91,12 +91,17 @@
       if (g.index) g = g.toNonIndexed();
       else g = g.clone();
       if (!g.getAttribute('position')) continue;
-      eul.set(p.restX || 0, p.restY || 0, p.restZ || 0, 'YXZ');
-      rot.makeRotationFromEuler(eul);
-      yawM.makeRotationY(p.yaw || 0);
-      rot.premultiply(yawM);
-      rot.setPosition(p.baseX || 0, p.baseY || 0, p.baseZ || 0);
-      g.applyMatrix4(rot);
+      if (p.deathM) {
+        // GLB robots: the corpse is the last frame of the <ROBOT>_Death action
+        g.applyMatrix4(p.deathM);
+      } else {
+        eul.set(p.restX || 0, p.restY || 0, p.restZ || 0, 'YXZ');
+        rot.makeRotationFromEuler(eul);
+        yawM.makeRotationY(p.yaw || 0);
+        rot.premultiply(yawM);
+        rot.setPosition(p.baseX || 0, p.baseY || 0, p.baseZ || 0);
+        g.applyMatrix4(rot);
+      }
       pieces.push(g);
       total += g.getAttribute('position').count;
     }
@@ -246,12 +251,16 @@
         if (slot && slot.pos) { bx = slot.pos[0] || 0; by = slot.pos[1] || 0; bz = slot.pos[2] || 0; byaw = slot.yaw || 0; }
         else if (rp.pos) { bx = rp.pos[0] || 0; by = rp.pos[1] || 0; bz = rp.pos[2] || 0; }
         readRot((slot && slot.rest) || rp.rest, restE);
+        var nodeName = slot && slot.node ? slot.node : null;
         parts.push({
           name: rp.name, geometry: rp.geometry, role: role,
           index: parts.length, slot: s,
           baseX: bx, baseY: by, baseZ: bz, yaw: byaw,
           restX: restE.x, restY: restE.y, restZ: restE.z,
-          roleIndex: (role === 'leg' ? legTotal : 0)
+          roleIndex: (role === 'leg' ? legTotal : 0),
+          nodeName: nodeName,
+          restQ: slot && slot.quat ? slot.quat : null,
+          deathM: nodeName && built.deathPose ? built.deathPose[nodeName] || null : null
         });
         if (role === 'leg') legTotal++;
       }
@@ -259,16 +268,19 @@
 
     var meshes = [];
     for (i = 0; i < parts.length; i++) {
-      var mesh = new THREE.InstancedMesh(parts[i].geometry, mat, CAP);
+      var mesh = new THREE.InstancedMesh(parts[i].geometry, built.material || mat, CAP);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.castShadow = false;
       mesh.receiveShadow = false;
-      mesh.count = 0;
       mesh.name = 'BOT_' + type.toUpperCase() + '_' + parts[i].name + '_' + parts[i].slot;
-      // initialise instance colours to white so instanceColor exists on all drivers
+      // initialise instance colours to white so instanceColor exists on all drivers.
+      // r128 sizes instanceColor from mesh.count on the first setColorAt, so this
+      // must run while count is still CAP (at count 0 the buffer was empty and
+      // every robot rendered black on drivers with robust buffer access).
       for (var c = 0; c < CAP; c++) mesh.setColorAt(c, _color.setHex(0xffffff));
       if (mesh.instanceColor) mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      mesh.count = 0;
       this.group.add(mesh);
       meshes.push(mesh);
     }
@@ -307,7 +319,9 @@
       hover: built.hover || data.hover || 3.0,
       parts: parts, meshes: meshes, units: [],
       lamp: lamp, corpseMesh: corpseMesh, corpseOpacity: opacity,
-      corpses: []
+      corpses: [],
+      anim: built.anim && built.anim.clips && built.anim.clips.Idle ? built.anim : null,
+      lampLocal: built.sockets && built.sockets.LAMP ? built.sockets.LAMP : null
     };
     this.pools[type] = pool;
   };
@@ -879,6 +893,7 @@
     if (!(dt > 0)) { this._sync(); return; }
     if (dt > 0.1) dt = 0.1;
     this._time += dt;
+    this._dt = dt;
     this.level = Math.max(1, game.levelIndex || this.level);
     this.tokenMax = 3 + Math.floor(this.level / 5);
     this.hpMul = this.level <= 40 ? 1 + 0.06 * (this.level - 1) : 3.34 + 0.03 * (this.level - 40);
@@ -1945,9 +1960,11 @@
         _q1.setFromEuler(_e1);
         _mRoot.compose(_v1, _q1, _v3.set(1, 1, 1));
 
+        var animOn = pool.anim ? this._animPick(bot, pool) : false;
         for (j = 0; j < parts.length; j++) {
           var part = parts[j];
-          this._partLocal(bot, part, _mPart);
+          if (animOn && part.nodeName) this._partAnim(bot, pool, part, _mPart);
+          else this._partLocal(bot, part, _mPart);
           _mOut.multiplyMatrices(_mRoot, _mPart);
           meshes[j].setMatrixAt(i, _mOut);
         }
@@ -1977,7 +1994,13 @@
         var on = b2.state === 'alert' || b2.state === 'windup';
         if (!on) continue;
         var pulse = 0.6 + 0.7 * Math.abs(Math.sin(this._time * 16));
-        _v1.set(b2.pos.x, b2.pos.y + b2.data.height + 0.1, b2.pos.z);
+        if (pool.lampLocal) {
+          var ll = pool.lampLocal, cy2 = Math.cos(b2.yaw), sy2 = Math.sin(b2.yaw);
+          _v1.set(b2.pos.x + ll[0] * cy2 + ll[2] * sy2, b2.pos.y + ll[1] + 0.03, b2.pos.z - ll[0] * sy2 + ll[2] * cy2);
+          pulse *= 0.55;
+        } else {
+          _v1.set(b2.pos.x, b2.pos.y + b2.data.height + 0.1, b2.pos.z);
+        }
         _mOut.makeScale(pulse, pulse, pulse);
         _mOut.setPosition(_v1.x, _v1.y, _v1.z);
         lamp.setMatrixAt(lampCount++, _mOut);
@@ -1985,6 +2008,99 @@
       lamp.count = lampCount;
       lamp.visible = lampCount > 0;
       if (lamp.instanceMatrix) lamp.instanceMatrix.needsUpdate = true;
+    }
+  };
+
+  // ------------------------------------------------ GLB action playback (rigid parts)
+  // State -> <ROBOT>_<Action> clip, sampled per part node at 30 fps with a 0.15 s
+  // crossfade between clips. Walk is phase-locked to the distance walked.
+  var _pA = new Float32Array(7), _pB = new Float32Array(7);
+  var _aq = new THREE.Quaternion(), _ap = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
+  var _xm = new THREE.Matrix4();
+
+  function clipTime(self, bot, pool, name) {
+    var c = pool.anim.clips[name];
+    if (!c) return 0;
+    var d = c.dur, t;
+    if (name === 'Walk' && bot.type !== 'drone' && bot.type !== 'hive') {
+      var ph = (bot.walk || 0) / (Math.PI * 2);
+      t = (ph - Math.floor(ph)) * d;
+    } else if (name === 'Windup') {
+      t = clamp((bot.stateT || 0) / Math.max(0.05, bot.data.windup || 0.5), 0, 1) * d;
+    } else if (name === 'Attack' || name === 'Hit') {
+      t = Math.min(bot.stateT || 0, d);
+    } else {
+      var rate = bot.state === 'blinded' ? 0.5 : 1;
+      t = (self._time * rate + bot.uid * 0.37) % d;
+    }
+    return t;
+  }
+
+  AI.prototype._animPick = function (bot, pool) {
+    var clips = pool.anim.clips, name = 'Idle';
+    switch (bot.state) {
+      case 'chase': name = clips.Walk ? 'Walk' : 'Idle'; break;
+      case 'windup': name = clips.Windup ? 'Windup' : 'Idle'; break;
+      case 'attack': name = clips.Attack ? 'Attack' : 'Idle'; break;
+      case 'stagger': name = clips.Hit ? 'Hit' : 'Idle'; break;
+      default: name = 'Idle';
+    }
+    if (bot._clip !== name) {
+      if (bot._clip) {
+        bot._clipPrev = bot._clip;
+        bot._clipPrevT = bot._clipT || 0;
+        bot._clipFade = 1;
+      }
+      bot._clip = name;
+    }
+    bot._clipT = clipTime(this, bot, pool, name);
+    if (bot._clipFade > 0) bot._clipFade = Math.max(0, bot._clipFade - (this._dt || 0.016) / 0.15);
+    return true;
+  };
+
+  function sampleInto(clip, nodeName, t, rest, out) {
+    var a = clip ? clip.data[nodeName] : null;
+    if (!a) {
+      out[0] = rest.baseX; out[1] = rest.baseY; out[2] = rest.baseZ;
+      var q = rest.restQ || [0, 0, 0, 1];
+      out[3] = q[0]; out[4] = q[1]; out[5] = q[2]; out[6] = q[3];
+      return;
+    }
+    var f = t * clip.fps, i0 = Math.floor(f), k = f - i0;
+    if (i0 >= clip.frames - 1) { i0 = clip.frames - 1; k = 0; }
+    if (i0 < 0) { i0 = 0; k = 0; }
+    var i1 = Math.min(i0 + 1, clip.frames - 1), o0 = i0 * 7, o1 = i1 * 7;
+    for (var c = 0; c < 3; c++) out[c] = a[o0 + c] + (a[o1 + c] - a[o0 + c]) * k;
+    var d = a[o0 + 3] * a[o1 + 3] + a[o0 + 4] * a[o1 + 4] + a[o0 + 5] * a[o1 + 5] + a[o0 + 6] * a[o1 + 6];
+    var sgn = d < 0 ? -1 : 1, l = 0;
+    for (c = 3; c < 7; c++) { out[c] = a[o0 + c] + (a[o1 + c] * sgn - a[o0 + c]) * k; l += out[c] * out[c]; }
+    l = Math.sqrt(l) || 1;
+    for (c = 3; c < 7; c++) out[c] /= l;
+  }
+
+  AI.prototype._partAnim = function (bot, pool, part, out) {
+    var clips = pool.anim.clips;
+    sampleInto(clips[bot._clip], part.nodeName, bot._clipT, part, _pA);
+    var w = bot._clipFade || 0;
+    if (w > 0 && bot._clipPrev) {
+      sampleInto(clips[bot._clipPrev], part.nodeName, bot._clipPrevT, part, _pB);
+      var d = _pA[3] * _pB[3] + _pA[4] * _pB[4] + _pA[5] * _pB[5] + _pA[6] * _pB[6];
+      var sg = d < 0 ? -1 : 1, l = 0, c;
+      for (c = 0; c < 3; c++) _pA[c] = _pA[c] + (_pB[c] - _pA[c]) * w;
+      for (c = 3; c < 7; c++) { _pA[c] = _pA[c] + (_pB[c] * sg - _pA[c]) * w; l += _pA[c] * _pA[c]; }
+      l = Math.sqrt(l) || 1;
+      for (c = 3; c < 7; c++) _pA[c] /= l;
+    }
+    _ap.set(_pA[0], _pA[1], _pA[2]);
+    _aq.set(_pA[3], _pA[4], _pA[5], _pA[6]);
+    out.compose(_ap, _aq, _one);
+    // procedural layers the actions leave to the game: rotor spin, the Hive lid core reveal
+    if (part.role === 'rotor') {
+      out.multiply(_xm.makeRotationY(bot.rotor || 0));
+    } else if (part.role === 'lid' && bot.coreOpen) {
+      out.multiply(_xm.makeRotationX(-(bot.lidOpen || 0) * 1.25));
+    } else if (part.role === 'shield' && bot.type === 'shieldbot' && !(bot.shield > 0)) {
+      out.multiply(_xm.makeScale(0.0001, 0.0001, 0.0001));
     }
   };
 

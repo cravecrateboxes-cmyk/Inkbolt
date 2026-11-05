@@ -5,6 +5,7 @@
 require('./damage.test.js');
 require('./data.test.js');
 require('./gems.test.js');
+require('./glb.test.js');
 require('./levelgen.test.js');
 require('./saves.test.js');
 require('./unlocks.test.js');

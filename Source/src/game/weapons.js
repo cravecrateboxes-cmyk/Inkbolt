@@ -33,7 +33,8 @@
   // Per class: hip scale, and the toe-in (radians) that turns the barrel toward the crosshair.
   var VM_CLASS = {
     pistol: { s: 0.66, yaw: 0.5 }, smg: { s: 0.72, yaw: 0.5 }, rifle: { s: 0.68, yaw: 0.44, x: -0.02 },
-    sniper: { s: 0.6, yaw: 0.46, x: -0.02 }, rocket: { s: 0.56, yaw: 0.44, x: -0.02 }, melee: { s: 0.78, yaw: 0.12, px: -0.03 }
+    sniper: { s: 0.6, yaw: 0.46, x: -0.02 }, rocket: { s: 0.56, yaw: 0.44, x: -0.02 }, melee: { s: 0.78, yaw: 0.12, px: -0.03 },
+    shotgun: { s: 0.66, yaw: 0.44, x: -0.02 }
   };
 
   var INK = 0x15121C;
@@ -335,6 +336,16 @@
   // viewmodel distance it reads as a giant black wedge over the frame.
   Weapons.prototype._buildGloves = function (gun, data) {
     if (!gun) return;
+    // Blender work gloves (fps-weapons.glb ARMS_*) when the family is loaded
+    var WM = NS.assets && NS.assets.weaponmodels;
+    if (WM && WM.gloves && gun.userData && gun.userData.source === 'glb') {
+      var gl = null;
+      try { gl = WM.gloves(gun); } catch (e) { gl = null; }
+      if (gl && gl.length) {
+        for (var gi = 0; gi < gl.length; gi++) gun.add(gl[gi]);
+        return;
+      }
+    }
     var geoms = [];
     var GUN = 0x2B2A33;
     var AMBER = 0xFFB21E;
@@ -498,6 +509,8 @@
     this._muzzleObj = null;
     this._ejectObj = null;
     this._magObj = null;
+    if (this._vmMixer) this._vmMixer.stopAllAction();
+    this._vmMixer = null;
     this._gun = null;
     while (this._holder.children.length) this._holder.remove(this._holder.children[0]);
   };
@@ -540,6 +553,9 @@
     this._ejectObj = this._findSocket(gun, 'eject', 'eject');
     this._magObj = (gun.userData && gun.userData.mag && gun.userData.mag.isObject3D) ? gun.userData.mag : null;
     this._magBaseY = this._magObj ? this._magObj.position.y : 0;
+    // GLB weapons animate their own parts (slide, bolt, mag, hatch) with Blender actions
+    this._vmMixer = (gun.userData && gun.userData.mixer) || null;
+    if (this._vmMixer) this._magObj = null;
 
     this._makeFlashTexture();
     var mat = new THREE.SpriteMaterial({
@@ -779,6 +795,7 @@
     else this._applyHolderBase(0, 0);
     this._drawing = !!draw;
     this._drawT = 0;
+    if (draw) this._vmClip('Draw');
     this._holstering = false;
     this._holsterT = 0;
     this._pendingIndex = -1;
@@ -1156,9 +1173,28 @@
     else mul = Math.pow(1 / 1.15, lvl);
     this._reloadTime = Math.max(0.08, (w.reload || 1) * mul);
     this._audio('reload', w.id);
+    this._vmClip('Reload', this._reloadTime);
+  };
+
+  // Play one of the gun's Blender actions (<ID>_Fire / _Reload / _Draw) on the viewmodel.
+  // dur rescales the clip (Quick Hands); parts return to rest when the action ends.
+  Weapons.prototype._vmClip = function (name, dur) {
+    var m = this._vmMixer, g = this._gun;
+    if (!m || !g || !g.userData || !g.userData.clips) return false;
+    var clip = g.userData.clips[name];
+    if (!clip) return false;
+    m.stopAllAction();
+    var a = m.clipAction(clip);
+    a.reset();
+    a.setLoop(THREE.LoopOnce, 1);
+    a.clampWhenFinished = false;
+    a.timeScale = dur ? clip.duration / Math.max(0.05, dur) : 1;
+    a.play();
+    return true;
   };
 
   Weapons.prototype._cancelReload = function () {
+    if (this.reloading && this._vmMixer) this._vmMixer.stopAllAction();
     this.reloading = false;
     this._reloadElapsed = 0;
     this._reloadPhase = 0;
@@ -1196,6 +1232,7 @@
         this._reloadElapsed = 0;
         this._reloadPhase = 0;
         if (slot.mag < slot.magSize && (slot.reserve > 0 || !isFinite(slot.reserve))) {
+          this._vmClip('Reload', this._reloadTime);
           slot.mag++;
           if (isFinite(slot.reserve)) slot.reserve--;
           this._syncAmmo();
@@ -1250,6 +1287,7 @@
     this._audio('shot', w.sound || w.id);
     this._viewKick(w);
     this._flashMuzzle(w);
+    this._vmClip('Fire');
     this._ejectShell();
     if (this.game.stats) this.game.stats.shots = (this.game.stats.shots || 0) + 1;
 
@@ -2327,6 +2365,7 @@
     var p = this.game.player;
     var w = this.current;
     this.time += dt;
+    if (this._vmMixer) this._vmMixer.update(dt);
 
     var aimTarget = (this.aiming || this.zoomed) ? 1 : 0;
     if (!this._aimLerp) this._aimLerp = 0;

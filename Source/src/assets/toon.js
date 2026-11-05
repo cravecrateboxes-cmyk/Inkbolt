@@ -84,7 +84,49 @@
     return flat[key];
   }
 
+  // Palette-textured toon material for the Blender GLB families (brief 3.1/3.3).
+  // Vertex colour RGB carries the posterised AO bake; vertex alpha 0 marks the
+  // baked inverted hull, which skips lighting so the outline stays pure Ink.
+  var palMats = Object.create(null);
+  // Instance colour: pure white = normal, near-white (Paper) = the hit/tell flash, which
+  // replaces the body colour instead of multiplying it (a multiply by Paper is invisible);
+  // any other tint (blind) multiplies. The hull never flashes.
+  function inkPatch(shader) {
+    shader.vertexShader = 'varying vec3 vInstC;\n' + shader.vertexShader.replace(
+      '#include <color_vertex>',
+      '#if defined( USE_COLOR_ALPHA )\n\tvColor = vec4( 1.0 );\n#elif defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\n' +
+      '\tvColor = vec3( 1.0 );\n#endif\n#ifdef USE_COLOR\n\tvColor *= color;\n#endif\n' +
+      '#ifdef USE_INSTANCING_COLOR\n\tvInstC = instanceColor.xyz;\n#else\n\tvInstC = vec3( 1.0 );\n#endif'
+    );
+    shader.fragmentShader = 'varying vec3 vInstC;\n' + shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      '#if defined( USE_COLOR_ALPHA )\n\tfloat inkLit = step( 0.5, vColor.a );\n\tdiffuseColor.rgb *= vColor.rgb;\n' +
+      '#else\n\tfloat inkLit = 1.0;\n#endif\n' +
+      '\tfloat inkFlash = inkLit * step( 0.95, min( vInstC.r, min( vInstC.g, vInstC.b ) ) ) *\n' +
+      '\t\tstep( 0.004, 3.0 - vInstC.r - vInstC.g - vInstC.b );\n' +
+      '\tdiffuseColor.rgb = mix( diffuseColor.rgb * mix( vec3( 1.0 ), vInstC, inkLit ), vInstC, inkFlash );'
+    ).replace(
+      'gl_FragColor = vec4( outgoingLight, diffuseColor.a );',
+      'gl_FragColor = vec4( mix( diffuseColor.rgb, outgoingLight, inkLit ), 1.0 );'
+    );
+  }
+  function paletteMaterial(tex, key) {
+    key = key || (tex ? tex.uuid : 'none');
+    if (palMats[key]) return palMats[key];
+    var TH = root.THREE;
+    var m = new TH.MeshToonMaterial({
+      color: 0xffffff, map: tex || null, vertexColors: true, gradientMap: gradient(), fog: true
+    });
+    m.onBeforeCompile = inkPatch;
+    m.customProgramCacheKey = function () { return 'inkpal'; };
+    m.name = 'PAL_' + String(key).toUpperCase();
+    palMats[key] = m;
+    return m;
+  }
+
   NS.assets.toon = {
+    paletteMaterial: paletteMaterial,
+    inkPatch: inkPatch,
     PAL: PAL,
     palette: PAL,
     ink: PAL.ink,

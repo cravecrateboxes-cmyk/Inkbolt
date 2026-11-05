@@ -470,9 +470,76 @@
   // ---------------------------------------------------------------- public API
   var BUILDERS = { skimmer: buildSkimmer, tank: buildTank, colossus: buildColossus, compactor: buildCompactor };
 
+  // ---------------------------------------------------------------- Blender GLB path
+  // fps-bosses.glb: BOSS_<ID> root with part nodes BOSS_<ID>_<Part> (extras.part) pivoted where the
+  // procedural rigs pivot, so the same idle/expose motion applies, written relative to each rest pose.
+  var GLB_ID = { skimmer: 'SKIMMER', tank: 'TANK', colossus: 'COLOSSUS', compactor: 'COMPACTOR' };
+
+  function fromGLB(id) {
+    var F = NS.assets.glb && NS.assets.glb.family('bosses');
+    if (!F || !GLB_ID[id]) return null;
+    var g = F.clone('BOSS_' + GLB_ID[id]);
+    if (!g) return null;
+    var parts = {}, rest = {};
+    g.children.forEach(function (o) {
+      var u = o.userData || {};
+      if (!u.part) return;
+      o.name = u.part;
+      parts[u.part] = o;
+      rest[u.part] = { p: o.position.clone(), r: o.rotation.clone() };
+    });
+    g.name = 'BOSS_' + id.toUpperCase();
+    g.position.set(0, 0, 0);
+    function P(n) { return parts[n] || null; }
+    function rx(n, v) { var o = P(n); if (o) o.rotation.x = rest[n].r.x + v; }
+    function ry(n, v) { var o = P(n); if (o) o.rotation.y = rest[n].r.y + v; }
+    function rz(n, v) { var o = P(n); if (o) o.rotation.z = rest[n].r.z + v; }
+    function py(n, v) { var o = P(n); if (o) o.position.y = rest[n].p.y + v; }
+    function px(n, v) { var o = P(n); if (o) o.position.x = rest[n].p.x + v; }
+    var anim = {
+      skimmer: function (t, sp, o) {
+        rx('Lid', -o * 1.0);
+        ry('Hose0', Math.sin(t * 1.7 * sp) * 0.04);
+        ry('Hose1', Math.sin(t * 1.7 * sp + 1.6) * 0.04);
+        py('Core', 0.02 * Math.sin(t * 2.0 * sp));
+      },
+      tank: function (t, sp, o) {
+        rx('Lid', -o * 1.25);
+        var m = P('Mortar');
+        if (m) m.rotation.x = -0.4 - 0.2 * (0.5 + 0.5 * Math.sin(t * 0.9 * sp)) - 0.1 * o;
+        rx('WheelL', t * 2.5 * sp);
+        rx('WheelR', t * 2.5 * sp);
+      },
+      colossus: function (t, sp, o) {
+        py('Shell', o * 1.0);
+        rz('Basket', Math.sin(t * 0.9 * sp) * 0.035);
+        rz('ArmL', 0.02 + Math.sin(t * 1.3 * sp) * 0.08);
+        rz('ArmR', -0.02 - Math.sin(t * 1.3 * sp) * 0.08);
+        rx('WheelL', t * 1.8 * sp);
+        rx('WheelR', t * 1.8 * sp);
+      },
+      compactor: function (t, sp, o) {
+        rx('LegL', Math.sin(t * 2.2 * sp) * 0.14);
+        rx('LegR', Math.sin(t * 2.2 * sp + PI) * 0.14);
+        px('Crusher', o * 2.2);
+        rz('Magnet', Math.sin(t * 0.7 * sp) * 0.06);
+        var c = P('Coil');
+        if (c) { var k = 1 + 0.04 * Math.sin(t * 6 * sp); c.scale.set(k, k, k); }
+        rz('Antenna', Math.sin(t * 3 * sp) * 0.07);
+      }
+    }[id];
+    return {
+      group: g, parts: parts, source: 'glb',
+      animate: function (t, phase, open) { anim(t, speed(phase), clamp01(open)); }
+    };
+  }
+
   BM.ids = ['skimmer', 'tank', 'colossus', 'compactor'];
   BM.parts = BOSSES;
   BM.build = function (id) {
+    var m = null;
+    try { m = fromGLB(id); } catch (e) { if (root.console) console.warn('bosmodels: GLB ' + id + ' failed', e); }
+    if (m) return m;
     var fn = BUILDERS[id];
     if (!fn) throw new Error('bosmodels: unknown boss ' + id);
     return fn();

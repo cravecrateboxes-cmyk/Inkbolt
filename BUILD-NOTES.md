@@ -45,10 +45,9 @@ evidence, not shipped assets.
 4. **Phone trail map**: the level detail panel's PLAY button sits just below the
    fold (measured at y=799, bottom 855, viewport 844); it is reachable by
    scrolling, but the primary action is not visible at rest.
-5. **No Blender GLB pipeline.** The brief specifies a `bpy` pipeline and GLBs.
-   This machine has 1 GB RAM, so the build uses the same procedural modelling
-   rules implemented directly in code (`Source/src/assets/`), which is what ships.
-   `Source/blender/` is not present; the README describes the real pipeline.
+5. **Blender GLB pipeline: robots, weapons, pickups and bosses done** (see the
+   asset pass below). Theme kits and `fps-common` are still built procedurally
+   in `Source/src/assets/kits.js` and `common.js`.
 6. **Bosses now render and die, but only Skimmer was driven to completion.**
    All four arenas were entered and captured; 10/15/20 were confirmed spawned and
    sized, not fought to the end.
@@ -122,6 +121,73 @@ as "zone cleared". The right slot now reports boss health (`82% BOSS`) whenever
 `zones.state === 'boss'`, and falls back to `N LEFT` the moment the fight ends.
 The first attempt showed `100% BOSS 1/3`, which overlapped the timer inside the
 360 px plate; the phase was dropped from the caption for width.
+
+## Blender GLB pipeline (asset pass)
+
+The brief's `bpy` pipeline now exists and its GLBs ship in every build.
+
+```
+python3.11 -m venv bpyenv && bpyenv/bin/pip install bpy     # Blender 5.0 as a module
+bpyenv/bin/python Source/blender/build_assets.py            # all families
+bpyenv/bin/python Source/blender/build_assets.py --family bots [--only crawler,gunner]
+node Source/tools/build.js                                  # embeds the GLBs as base64
+```
+
+| File | Role |
+|---|---|
+| `Source/blender/build_assets.py` | CLI: `--family bots|weapons|bosses`, `--only`, triangle report against brief 3.2 |
+| `Source/blender/inklib.py` | palette (64x64, 8 px cells, one per family), bevelled primitives (bmesh bevel, worn-edge cells), baked inverted hull (cheap proxies, alpha 0), 2-step AO bake into vertex colour, parts/sockets, Blender actions with part attachments, glTF export |
+| `Source/blender/fam_bots.py`, `fam_weapons.py`, `fam_bosses.py` | one function per model |
+| `Source/blender/quantize_glb.py` | KHR_mesh_quantization (positions short + dequant child node, normals byte, UV ushort, colour ubyte, rotations short) |
+| `Source/tools/meshopt_glb.js` | EXT_meshopt_compression, kept only when it saves >= 30% (vendor/meshopt_*.js, MIT) |
+| `Source/src/assets/glb.js` | loads embedded or fetched GLBs, palette toon material, dequantised geometry, clip sampling, palette-baked vertex-colour geometry |
+| `Source/preview-glb.html` | turnarounds, 30 m lineup, weapon sheets, boss sheets, any clip at any time (`?view=bot&id=gunner&clip=Walk&t=0.3`) |
+| `Source/tests/unit/glb.test.js` | every node, part, socket and action the game asks for exists |
+
+**fps-bots.glb (576 KB, quantized).** All eight robots rebuilt from trash with
+secondary parts and wear (dented ribbed cans, torn labels, duct tape, stickers,
+newspaper under a lid, bottle-cap feet, crimped crown cap, wire cage, hazard
+stripes, rivets/bolts). Faceless: one sensor bar each, weak-point vents placed
+off the face line (Shieldbot's core is on its back, so flanking pays). Heights
+follow `src/data/enemies.js`. Sockets CORE / GUN / LAMP (the alert light now sits
+on the antenna tip). Actions `<ROBOT>_Idle/Walk/Windup/Attack/Hit/Death`; the AI
+samples them per rigid part with 0.15 s crossfades, Walk phase-locked to the
+distance walked, Windup rescaled to each robot's windup time, and the corpse
+silhouette is the last frame of Death. Triangles (incl. hull): Crawler 1190,
+Gunner 1992, Bomber 1300, Tosser 1716, Shieldbot 1940, Drone 1084, Bruiser 3092,
+Hive 2070 — all inside the brief budgets.
+
+**fps-weapons.glb (514 KB, meshopt).** All 15 weapons (Scrapper included, it used
+to fall back to the Pip), each a hero side-profile model with its own moving
+parts and MUZZLE/EJECT/MAG/SCOPE/HAND_L/HAND_R sockets, and actions
+`<ID>_Idle/Draw/Fire/Reload` (slide/bolt cycles, revolver hammer + cylinder
+index and swing-out with a speed loader, triplet barrel rotation, Brick feed-cover
+and box swap, Needle bolt lift-and-pull, Can Cannon breech hatch with a can
+loaded from behind, pump racks and per-shell loads). Reload clips equal each
+weapon's reload time; `weapons.js` rescales them for Quick Hands. First-person
+work gloves (right grip, left support, melee fist) replace the box gloves.
+Also: Frag Can, Pop Flash, rocket, jar, bolt, Chip/Shard/Core gems, ammo box,
+health can, grenade crate, weapon pedestal.
+
+**fps-bosses.glb (688 KB, meshopt).** Skimmer, Dumpster Tank, Cart Colossus,
+Compactor Prime at 7.6k-16.7k triangles, every part pivoted where `bosses.js`
+expects it; `bosmodels.animate()` drives them relative to rest. All four
+verified spawning in their arenas (levels 5, 10, 15, 20) and changing phase.
+
+**Fixes found on the way.** Instanced robot colours were allocated from
+`count = 0`, so every robot rendered black on drivers with robust buffer access;
+the Paper hit flash was a no-op multiply (now a real flash; the hull stays Ink);
+a broken Shieldbot shield stayed visible.
+
+Single-file build: 4.2 MB (was 1.69 MB), all three families embedded, verified
+from `file://`. Unit tests: 79/79.
+
+**Still open in this area.** The arms are rigid gloves on the weapon, not the
+brief's 22-bone skinned rig with per-weapon arm actions (the viewmodel pose and
+kicks stay procedural in `weapons.js`, which already handled them); theme kits
+and `fps-common` are still procedural (`kits.js`, `common.js`); no ink crease
+strips beyond the modelled panel lines; the intermittent pale mass during a
+weapon switch (gap 2) was looked for again and not reproduced.
 
 ## Model split
 

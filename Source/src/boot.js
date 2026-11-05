@@ -19,6 +19,15 @@
       }
     }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  // Load the Blender GLB families first (embedded base64 in the single-file build,
+  // fetched from assets/ in the dev shell); any family that fails falls back to
+  // the procedural models, so the game always boots.
+  function start() {
+    var glb = root.INK && root.INK.assets && root.INK.assets.glb;
+    var p = glb && glb.load ? glb.load() : null;
+    if (p && p.then) p.then(boot, boot);
+    else boot();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })(typeof window !== 'undefined' ? window : globalThis);

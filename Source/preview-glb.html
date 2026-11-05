@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>INKBOLT GLB preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #8ED2FF; overflow: hidden; font-family: Archivo, "Arial Black", sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #cap { position: fixed; left: 10px; bottom: 8px; font: 900 15px Archivo, "Arial Black", sans-serif; color: #15121C;
+    background: #FFFDF7; border: 3px solid #15121C; padding: 4px 10px; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="cap">Loading</div>
+<script src="../vendor/three.min.js"></script>
+<script src="../vendor/GLTFLoader.js"></script>
+<script src="../vendor/meshopt_decoder.js"></script>
+<script src="src/assets/toon.js"></script>
+<script src="src/assets/geom.js"></script>
+<script src="src/assets/glb.js"></script>
+<script src="src/assets/bots.js"></script>
+<script src="src/assets/kits.js"></script>
+<script src="src/assets/weaponmodels.js"></script>
+<script src="src/assets/bosmodels.js"></script>
+<script>
+(function () {
+  'use strict';
+  var T = THREE, INK = window.INK;
+  var q = new URLSearchParams(location.search);
+  var view = q.get('view') || 'bots';
+  var clipName = q.get('clip') || '';
+  var tClip = parseFloat(q.get('t') || '0');
+  var yawAll = parseFloat(q.get('yaw') || '0.5');
+  var canvas = document.getElementById('gl');
+  var R = new T.WebGLRenderer({ canvas: canvas, antialias: true, preserveDrawingBuffer: true });
+  R.setPixelRatio(1);
+  R.setSize(innerWidth, innerHeight, false);
+  R.setClearColor(0x8ed2ff, 1);
+  var scene = new T.Scene();
+  scene.fog = new T.Fog(0xfff1d6, 45, 120);
+  var sun = new T.DirectionalLight(0xfff6e8, 0.62); sun.position.set(-6, 10, 7); scene.add(sun);
+  scene.add(new T.HemisphereLight(0xcfeeff, 0xffd9a8, 0.46));
+  scene.add(new T.AmbientLight(0xffffff, 0.06));
+  var cam = new T.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 400);
+  var ground = new T.Mesh(new T.PlaneGeometry(400, 400), INK.assets.toon.material('#F6D57A'));
+  ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  var mixers = [];
+  var BOTS = ['crawler', 'gunner', 'bomber', 'tosser', 'shieldbot', 'drone', 'bruiser', 'hive'];
+
+  function pose(g, id, cl) {
+    var m = g.userData.mixer;
+    if (!m) return;
+    if (cl) {
+      var G = INK.assets.glb.family('bots');
+      var c = G.clip(id.toUpperCase() + '_' + cl);
+      if (c) { m.stopAllAction(); var a = m.clipAction(c); a.play(); }
+    }
+    m.setTime(tClip);
+  }
+  function blob(x, z, r) {
+    var b = new T.Mesh(new T.CircleGeometry(r, 20), new T.MeshBasicMaterial({ color: 0x15121C, transparent: true, opacity: 0.3, depthWrite: false }));
+    b.rotation.x = -Math.PI / 2; b.position.set(x, 0.01, z); scene.add(b);
+  }
+
+  function lineup(spacing, camDist, fov, h) {
+    var x = 0, list = [];
+    BOTS.forEach(function (id) {
+      var g = INK.assets.bots.group(id);
+      var info = INK.assets.bots.build(id);
+      var w = Math.max(0.9, info.radius * 2 + 0.35);
+      x += w / 2;
+      g.position.set(x, id === 'drone' ? 0.9 : 0, 0);
+      g.rotation.y = yawAll;
+      scene.add(g);
+      blob(x, 0, info.radius * 0.9);
+      pose(g, INK.assets.bots.build(id).id, clipName);
+      list.push(g);
+      x += w / 2 + spacing;
+    });
+    var cx = (x - spacing) / 2;
+    list.forEach(function (g) { g.position.x -= cx; });
+    cam.fov = fov; cam.updateProjectionMatrix();
+    cam.position.set(0, h, camDist); cam.lookAt(0, 0.8, 0);
+    document.getElementById('cap').textContent = 'fps-bots.glb ' + (clipName || 'Idle') + ' t=' + tClip + (camDist > 20 ? '  at ' + camDist + ' m' : '');
+  }
+
+  function single(id) {
+    var yaws = [0, 0.8, Math.PI / 2, Math.PI];
+    var info = INK.assets.bots.build(id);
+    var w = Math.max(1.1, info.radius * 2 + 0.5);
+    yaws.forEach(function (yw, i) {
+      var g = INK.assets.bots.group(id);
+      g.position.set((i - 1.5) * w, id === 'drone' ? 0.3 : 0, 0);
+      g.rotation.y = yw;
+      scene.add(g);
+      blob(g.position.x, 0, info.radius * 0.9);
+      pose(g, info.id, clipName);
+    });
+    var h = Math.max(info.height, 1.0);
+    cam.fov = 30; cam.updateProjectionMatrix();
+    var d = w * 4.3 / 0.53 / 1.6;
+    cam.position.set(0, h * 0.9, d); cam.lookAt(0, h * 0.45, 0);
+    document.getElementById('cap').textContent = info.name + '  ' + (clipName || 'Idle') + ' t=' + tClip;
+  }
+
+  function grid() {
+    BOTS.forEach(function (id, i) {
+      var g = INK.assets.bots.group(id);
+      var info = INK.assets.bots.build(id);
+      var col = i % 4, row = Math.floor(i / 4);
+      g.position.set((col - 1.5) * 2.3, id === 'drone' ? 0.5 : 0, -row * 3.2);
+      g.rotation.y = yawAll;
+      scene.add(g);
+      blob(g.position.x, g.position.z, info.radius * 0.9);
+      pose(g, info.id, clipName);
+    });
+    cam.fov = 34; cam.updateProjectionMatrix();
+    cam.position.set(0, 4.2, 9.8); cam.lookAt(0, 0.6, -1.6);
+    document.getElementById('cap').textContent = 'fps-bots.glb ' + (clipName || 'Idle') + ' t=' + tClip;
+  }
+
+  var WPNS = ['pip', 'handcannon', 'twintap', 'buzz', 'whisk', 'hornet', 'rivet', 'triplet', 'longtom', 'brick',
+    'needle', 'cancannon', 'scrapper', 'katana', 'fireaxe'];
+  function wpnPose(g, cl) {
+    var ud = g.userData;
+    if (!ud.mixer || !cl || !ud.clips[cl]) return;
+    var a = ud.mixer.clipAction(ud.clips[cl]);
+    a.play();
+    ud.mixer.setTime(tClip);
+  }
+  function weaponsGrid() {
+    var WM = INK.assets.weaponmodels;
+    scene.remove(ground);
+    R.setClearColor(0xfff1d6, 1);
+    WPNS.forEach(function (id, i) {
+      var g = WM.build(id);
+      var gl = q.get('gloves') === '1' && WM.gloves ? WM.gloves(g) : null;
+      if (gl) gl.forEach(function (o) { g.add(o); });
+      var col = i % 3, row = Math.floor(i / 3);
+      g.position.set((col - 1) * 1.05 - 0.1, 1.9 - row * 0.5, 0);
+      g.rotation.y = -Math.PI / 2 + parseFloat(q.get('wy') || '0.25');
+      g.rotation.x = parseFloat(q.get('wx') || '0.12');
+      wpnPose(g, clipName);
+      scene.add(g);
+    });
+    cam.fov = 30; cam.updateProjectionMatrix();
+    cam.position.set(0, 0.9, 5.6); cam.lookAt(0, 0.9, 0);
+    document.getElementById('cap').textContent = 'fps-weapons.glb ' + (clipName || 'rest') + (clipName ? ' t=' + tClip : '');
+  }
+  function weaponOne(id) {
+    var WM = INK.assets.weaponmodels;
+    scene.remove(ground);
+    R.setClearColor(0xfff1d6, 1);
+    var views = [[-Math.PI / 2, 0.1], [-Math.PI / 2 + 0.9, 0.25], [Math.PI / 2, 0.1], [-Math.PI + 0.5, 0.35]];
+    views.forEach(function (v, i) {
+      var g = WM.build(id);
+      var gl = WM.gloves ? WM.gloves(g) : null;
+      if (gl && q.get('gloves') !== '0') gl.forEach(function (o) { g.add(o); });
+      g.position.set((i % 2) * 0.9 - 0.45, 0.55 - Math.floor(i / 2) * 0.55, 0);
+      g.rotation.y = v[0]; g.rotation.x = v[1];
+      wpnPose(g, clipName);
+      scene.add(g);
+    });
+    cam.fov = 30; cam.updateProjectionMatrix();
+    cam.position.set(0, 0.25, 2.6); cam.lookAt(0, 0.28, 0);
+    document.getElementById('cap').textContent = id + '  ' + (clipName || 'rest') + (clipName ? ' t=' + tClip : '');
+  }
+
+  function bossGrid() {
+    var ids = q.get('id') ? [q.get('id')] : ['skimmer', 'tank', 'colossus', 'compactor'];
+    var t = parseFloat(q.get('t') || '0'), open = parseFloat(q.get('open') || '0');
+    ids.forEach(function (id, i) {
+      var m = INK.assets.bosmodels.build(id);
+      m.group.position.set(ids.length > 1 ? (i - 1.5) * 7.2 : 0, 0, 0);
+      m.group.rotation.y = yawAll;
+      if (m.animate) m.animate(t, 1, open);
+      scene.add(m.group);
+      blob(m.group.position.x, 0, 2.4);
+    });
+    cam.fov = ids.length > 1 ? 40 : 34; cam.updateProjectionMatrix();
+    if (ids.length > 1) { cam.position.set(0, 9, 30); cam.lookAt(0, 1.8, 0); }
+    else { cam.position.set(0, 4.5, 13); cam.lookAt(0, 2.0, 0); }
+    document.getElementById('cap').textContent = 'fps-bosses.glb' + (open ? ' core open' : '');
+  }
+
+  INK.assets.glb.load(['bots', 'weapons', 'bosses']).then(function () {
+    if (view === 'bosses') bossGrid();
+    else if (view === 'weapons') weaponsGrid();
+    else if (view === 'wpn') weaponOne(q.get('id') || 'pip');
+    else
+    if (view === 'bots') grid();
+    else if (view === 'line') lineup(0.35, 12, 40, 2.6);
+    else if (view === 'bots30') lineup(1.4, 30, 85, 1.6);
+    else if (view === 'bot') single(q.get('id') || 'crawler');
+    R.render(scene, cam);
+    window.__READY = true;
+  });
+})();
+</script>
+</body>
+</html>
