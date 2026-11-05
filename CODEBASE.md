@@ -176,7 +176,7 @@ themselves needs `pip install bpy` on Python 3.11; nothing is fetched at build t
 
 **Reproducibility:** building `Play Inkbolt.html` from this source produces a
 byte-identical file — SHA-256
-`e651821a84fa2075cc306d346b7beeedac9678492dfc110333d79c1e1baf543f` — and each
+`11b933f1b262d8b2f12aefa61184d384edab1d196521b85ad6b7cebeb4cd67b4` — and each
 store zip contains exactly the matching `build/*.html` payload.
 
 ## 6. Controls
