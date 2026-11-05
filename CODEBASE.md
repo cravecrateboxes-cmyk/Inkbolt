@@ -6,7 +6,9 @@ generated asset, the vendor libraries, the store builds and the QA evidence.
 
 - **Play it:** double-click `Play Inkbolt.html` (no server, no network, no install).
 - **Rebuild it:** `node Source/tools/build.js` then `bash Source/tools/package.sh`.
-- **Test it:** `cd Source && node --test tests/unit` → 76 tests.
+- **Test it:** `cd Source && node --test tests/unit` → 79 tests.
+- **Rebuild the models:** `pip install bpy` (Python 3.11), then
+  `python Source/blender/build_assets.py [--family bots|weapons|bosses]`.
 
 ---
 
@@ -29,7 +31,7 @@ generated asset, the vendor libraries, the store builds and the QA evidence.
 
 ```
 INKBOLT/
-├─ Play Inkbolt.html          the whole game, 1.69 MB, every asset embedded
+├─ Play Inkbolt.html          the whole game, 4.2 MB, every asset embedded
 ├─ README.txt                 player-facing readme + controls
 ├─ CODEBASE.md                this file
 ├─ BUILD-NOTES.md             what shipped, what was verified, what is still wrong
@@ -44,20 +46,24 @@ INKBOLT/
 │  ├─ preview-assets.html     standalone viewer for models/decals (dev tool)
 │  ├─ preview-kits.html       every theme kit piece on one page (dev tool)
 │  ├─ preview-ui.html         HUD/menu component gallery (dev tool)
+│  ├─ preview-glb.html        Blender GLB viewer: turnarounds, 30 m lineup, clips (dev tool)
+│  ├─ blender/                bpy pipeline: build_assets.py (--family), inklib, fam_*.py, quantize_glb.py
+│  ├─ assets/                 fps-bots.glb, fps-weapons.glb, fps-bosses.glb + family palettes
 │  ├─ src/
 │  │  ├─ boot.js              constructs the Game, paints a hard-boot error on the plate
 │  │  ├─ data/                pure tables: weapons, enemies, bosses, levels, themes…
 │  │  ├─ core/                pure logic, Node-safe: rng, damage, gems, saves, levelgen
-│  │  ├─ assets/              procedural geometry: toon material, robots, kits, decals
+│  │  ├─ assets/              GLB loader + palette toon material; procedural kits/decals; fallbacks
 │  │  ├─ game/                runtime: player, zones, weapons, ai, bosses, fx, render
 │  │  └─ ui/                  HUD + menus (DOM), stylesheet, logo SVG
 │  ├─ tests/unit/             the 76-test suite (node:test)
 │  └─ tools/
-│     ├─ build.js             inlines everything → Play Inkbolt.html + build/*.html
+│     ├─ build.js             inlines everything (GLBs as base64) → Play Inkbolt.html + build/*.html
+│     ├─ meshopt_glb.js       optional EXT_meshopt_compression pass (kept when >= 30% smaller)
 │     ├─ package.sh           build + re-zip the three store uploads
 │     └─ cover.html           renders the store covers from the game's own models
 │
-├─ vendor/                    three.js r128 (min), BufferGeometryUtils, Archivo woff2
+├─ vendor/                    three.js r128 (min), BufferGeometryUtils, GLTFLoader r128, meshopt decoder, Archivo woff2
 ├─ build/                     the three generated store builds (index.html payloads)
 ├─ Upload to CrazyGames/       ready-to-upload zip
 ├─ Upload to Poki/             ready-to-upload zip
@@ -76,10 +82,10 @@ INKBOLT/
 | | |
 |---|---|
 | Source (JS/CSS/HTML) | ~27,200 lines across 57 files |
-| Shipping file | 1,687 KB, single file, zero external requests |
+| Shipping file | 4,207 KB, single file, zero external requests (GLBs embedded) |
 | Dependencies | three.js r128 (vendored), Archivo font (vendored, subset) |
 | Build | plain `<script>` files concatenated and inlined — no bundler, no transpiler |
-| Tests | 76 assertions in 8 suites, `node:test`, no browser needed |
+| Tests | 79 tests in 9 suites, `node:test`, no browser needed |
 | Levels | 20 authored + endless generated from 21 |
 
 ## 4. Architecture
@@ -126,11 +132,12 @@ storage in `saves.js`), which is what makes them testable in Node.
 | **assets** | | |
 | `assets/toon.js` | 101 | 3-band toon material, baked ink hull, quality hooks |
 | `assets/geom.js` | 469 | box/cylinder builders, hull baking, merge helpers |
-| `assets/bots.js` | 336 | 8 robots as rigid-part rigs (672–1288 tris) |
-| `assets/weaponmodels.js` | 474 | 15 viewmodels + first-person gloves |
+| `assets/glb.js` | 290 | GLB families: load, dequantise, palette material, clip sampling |
+| `assets/bots.js` | 417 | 8 robots from fps-bots.glb (parts, sockets, actions); procedural fallback |
+| `assets/weaponmodels.js` | 543 | 15 viewmodels, gloves, throwables from fps-weapons.glb; fallback |
 | `assets/kits.js` | 1501 | 78 prop kinds × 20 themes |
 | `assets/common.js` | 300 | sky, clouds, trail arrow, gate, hatch, chute, gems, pickups |
-| `assets/bosmodels.js` | 482 | 4 boss bodies, each with a Core part |
+| `assets/bosmodels.js` | 549 | 4 bosses from fps-bosses.glb, each with a Core part; fallback |
 | `assets/decals.js` | 239 | decal atlas geometry (ink splats, holes) |
 | **game** | | |
 | `game/input.js` | 703 | keyboard, mouse, pointer lock, touch stick/look, slot keys |
@@ -164,11 +171,12 @@ bash Source/tools/package.sh
 cd Source && node --test tests/unit
 ```
 
-Requires Node 18+. Nothing else is installed, downloaded or fetched.
+Requires Node 18+ (the committed GLBs are embedded as they are). Rebuilding the GLBs
+themselves needs `pip install bpy` on Python 3.11; nothing is fetched at build time.
 
 **Reproducibility:** building `Play Inkbolt.html` from this source produces a
 byte-identical file — SHA-256
-`38ccef2b63e98614326f810d64875f51a1f1af870b1bdfd28cdcdf62a4fa3ae2` — and each
+`e651821a84fa2075cc306d346b7beeedac9678492dfc110333d79c1e1baf543f` — and each
 store zip contains exactly the matching `build/*.html` payload.
 
 ## 6. Controls
@@ -191,8 +199,9 @@ Carried forward from `BUILD-NOTES.md`, unchanged by packaging:
    in timed captures; the settled frame is clean and the source was not found.
 3. Landscape phone (844×390) abbreviates the zone label to `Z 1/3`.
 4. Phone trail map: the detail panel's PLAY button sits just below the fold.
-5. No Blender/GLB pipeline — the brief asked for one; with 1 GB RAM the models
-   are built procedurally in `Source/src/assets/`, which is what ships.
+5. The Blender/GLB pipeline covers robots, weapons, pickups and bosses; theme kits
+   and `fps-common` are still procedural, and the arms are rigid gloves rather
+   than the brief's 22-bone skinned rig.
 6. Bosses render and die, but only Skimmer (level 5) was driven to 0 HP; 10/15/20
    were confirmed spawned and sized, not fought to the end.
 7. Mobile touch was exercised through the touch HUD, not real fingers.
