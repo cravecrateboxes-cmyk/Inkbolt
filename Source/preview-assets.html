@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>INKBOLT art preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #FFF1D6; color: #15121C; overflow: hidden;
+    font-family: Archivo, "Arial Black", Impact, sans-serif; }
+  canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #nav { position: fixed; top: 12px; left: 12px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 2; }
+  #nav button { font: 900 14px Archivo, "Arial Black", sans-serif; text-transform: uppercase; letter-spacing: 0;
+    background: #FFFDF7; color: #15121C; border: 3px solid #15121C; padding: 8px 12px; cursor: pointer; }
+  #nav button.on { background: #12C7B6; }
+  #cap { position: fixed; left: 12px; right: 12px; bottom: 10px; z-index: 2; background: #FFFDF7;
+    border: 3px solid #15121C; padding: 8px 12px; font: 600 14px Archivo, sans-serif; line-height: 1.4; }
+  #panel { position: fixed; inset: 0; display: none; overflow: auto; box-sizing: border-box;
+    padding: 70px 24px 60px; z-index: 1; background: #FFF1D6; }
+  #panel h2 { font: 900 22px Archivo, sans-serif; text-transform: uppercase; margin: 12px 0 8px; }
+  #panel .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+  #panel .sw { width: 150px; border: 3px solid #15121C; background: #FFFDF7; }
+  #panel .sw div.chip { height: 70px; border-bottom: 3px solid #15121C; }
+  #panel .sw span { display: block; padding: 6px 8px; font: 600 13px Archivo, sans-serif; }
+  #panel .atlas { width: 1024px; height: 1024px; max-width: 100%; border: 3px solid #15121C;
+    background: repeating-conic-gradient(#E9E2CF 0 25%, #FFFDF7 0 50%) 0 0 / 32px 32px; }
+  #panel .scope { width: 256px; height: 256px; border: 3px solid #15121C; background: #FFFDF7; }
+  #panel p { font: 600 14px Archivo, sans-serif; margin: 6px 0; }
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<div id="cap">Loading</div>
+<div id="panel"></div>
+
+<script src="../vendor/three.min.js"></script>
+<script src="src/assets/toon.js"></script>
+<script src="src/assets/geom.js"></script>
+<script src="src/assets/bots.js"></script>
+<script src="src/assets/weaponmodels.js"></script>
+<script src="src/assets/decals.js"></script>
+<script>
+(function () {
+  'use strict';
+  var INK = window.INK, T = window.THREE;
+  var params = new URLSearchParams(location.search);
+  var still = params.get('still') === '1';
+  var VIEWS = ['bots', 'weapons', 'arms', 'props', 'decals', 'palette'];
+  var LABELS = { bots: 'Robots', weapons: 'Weapons', arms: 'Arms', props: 'Props', decals: 'Decals', palette: 'Palette' };
+  var view = VIEWS.indexOf(params.get('view')) >= 0 ? params.get('view') : 'bots';
+
+  var BOT_ORDER = ['crawler', 'gunner', 'bomber', 'tosser', 'shieldbot', 'drone', 'bruiser', 'hive'];
+  var WEAPON_ORDER = INK.assets.weaponmodels.IDS;
+  var PROP_ORDER = [
+    ['throwable', 'frag', 'Frag Can'], ['throwable', 'flash', 'Pop Flash'],
+    ['projectile', 'rocket', 'Rocket'], ['projectile', 'jar', 'Jar'], ['projectile', 'bolt', 'Bolt'],
+    ['gem', 'chip', 'Chip 60'], ['gem', 'shard', 'Shard 120'], ['gem', 'core', 'Core 200'],
+    ['pickup', 'ammo', 'Ammo box'], ['pickup', 'health', 'Health can'], ['pickup', 'crate', 'Grenade crate'],
+    ['pedestal', '', 'Weapon pedestal']
+  ];
+
+  // ---- renderer and scene
+  var renderer = new T.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.domElement.id = 'gl';
+  document.body.insertBefore(renderer.domElement, document.getElementById('nav'));
+
+  var scene = new T.Scene();
+  scene.background = new T.Color('#FFF1D6');
+  scene.fog = new T.Fog('#FFF1D6', 26, 70);
+  var cam = new T.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.05, 200);
+
+  // preview-only lights (toon.js creates none)
+  var key = new T.DirectionalLight('#ffffff', 0.85);
+  key.position.set(5, 9, 7);
+  scene.add(key);
+  var fill = new T.DirectionalLight('#8ED2FF', 0.25);
+  fill.position.set(-6, 3, -4);
+  scene.add(fill);
+  scene.add(new T.HemisphereLight('#ffffff', '#F6D57A', 0.55));
+  scene.add(new T.AmbientLight('#ffffff', 0.2));
+
+  var toonMat = INK.assets.toon.worldMaterial();
+  function mesh(geom) { return new T.Mesh(geom, toonMat); }
+  var G = INK.assets.geom, W = INK.assets.weaponmodels, D = INK.assets.decals;
+
+  var groups = {};
+  var spinners = [];
+  var caption = {};
+
+  function floor(z, w, d, color) {
+    var m = new T.Mesh(new T.BoxGeometry(w, 0.1, d), INK.assets.toon.material(color));
+    m.position.set(0, -0.05, z);
+    return m;
+  }
+
+  // ---- bots: eight turntables
+  function buildBots() {
+    var g = new T.Group();
+    g.add(floor(0, 22, 9, '#F6D57A'));
+    var info = [];
+    BOT_ORDER.forEach(function (id, i) {
+      var col = i % 4, row = i < 4 ? 0 : 1;
+      var x = (col - 1.5) * 4.0, z = row === 0 ? -2.4 : 2.0;
+      var table = new T.Group();
+      table.position.set(x, 0, z);
+      var disc = mesh(G.cylGeom(1.35, 1.35, 0.12, 24, '#FFFDF7'));
+      disc.position.y = 0.06;
+      table.add(disc);
+      var spin = new T.Group();
+      spin.position.y = 0.12;
+      spin.add(INK.assets.bots.group(id));
+      table.add(spin);
+      spinners.push(spin);
+      g.add(table);
+      var b = INK.assets.bots.build(id);
+      info.push(b.name + ' ' + b.height.toFixed(2) + ' m, ' + b.parts.reduce(function (s, p) { return s + (p.geometry.attributes.position.count / 3) * p.count; }, 0) + ' tris');
+    });
+    caption.bots = 'Eight robots on turntables: ' + info.join(' | ');
+    return g;
+  }
+
+  // ---- weapons: 14 pedestals in two rows, barrel toward camera side
+  function buildWeapons() {
+    var g = new T.Group();
+    g.add(floor(0, 22, 8, '#F6D57A'));
+    WEAPON_ORDER.forEach(function (id, i) {
+      var col = i % 7, row = i < 7 ? 0 : 1;
+      var x = (col - 3) * 2.7, z = row === 0 ? -1.7 : 1.9;
+      var ped = mesh(W.pedestal());
+      ped.position.set(x, 0, z);
+      g.add(ped);
+      var wpn = W.build(id);
+      wpn.position.set(x, 1.22, z);
+      wpn.rotation.y = Math.PI / 2;
+      wpn.scale.setScalar(1.5);
+      g.add(wpn);
+    });
+    caption.weapons = '14 viewmodels, Gunmetal bodies with one Amber stripe. Order: ' + WEAPON_ORDER.join(', ') + '.';
+    return g;
+  }
+
+  // ---- arms: viewmodel camera looking down -Z. Holder yaw pi puts barrel away from the camera.
+  function buildArms() {
+    var g = new T.Group();
+    var holder = new T.Group();
+    holder.position.set(0.24, -0.26, -0.62);
+    holder.rotation.y = Math.PI;
+    var wpn = W.build('buzz');
+    holder.add(wpn);
+    var hands = W.arms('buzz');
+    holder.add(hands);
+    g.add(holder);
+    caption.arms = 'Arms and the Buzz SMG: right hand at the grip, left hand at the fore end. Holder yaw is pi (barrel away from camera).';
+    return g;
+  }
+
+  // ---- props: throwables, projectiles, gems, pickups, pedestal
+  function buildProps() {
+    var g = new T.Group();
+    g.add(floor(0, 22, 8, '#F6D57A'));
+    PROP_ORDER.forEach(function (p, i) {
+      var col = i % 6, row = i < 6 ? 0 : 1;
+      var x = (col - 2.5) * 2.6, z = row === 0 ? -1.6 : 1.9;
+      var geom;
+      if (p[0] === 'throwable') geom = W.throwable(p[1]);
+      else if (p[0] === 'projectile') geom = W.projectile(p[1]);
+      else if (p[0] === 'gem') geom = W.gem(p[1]);
+      else if (p[0] === 'pickup') geom = W.pickup(p[1]);
+      else geom = W.pedestal();
+      var m = mesh(geom);
+      m.position.set(x, 0, z);
+      if (p[0] === 'projectile') m.rotation.y = Math.PI / 2;
+      if (p[0] === 'gem' && p[1] !== 'chip') m.position.y = 0.3;
+      g.add(m);
+    });
+    caption.props = 'Throwables, projectiles, gems (chip 48, shard 48, core 168 tris), pickups and the pedestal. ' +
+      PROP_ORDER.map(function (p) { return p[2]; }).join(', ') + '.';
+    return g;
+  }
+
+  // ---- DOM panels
+  function panelEl() { return document.getElementById('panel'); }
+
+  function showDecals() {
+    var p = panelEl();
+    p.innerHTML = '';
+    var at = D.atlas();
+    var h = document.createElement('h2'); h.textContent = 'Decal atlas 512 x 512';
+    p.appendChild(h);
+    var canvas = at.canvas;
+    canvas.className = 'atlas';
+    p.appendChild(canvas);
+    var h2 = document.createElement('h2'); h2.textContent = 'Scope overlay';
+    p.appendChild(h2);
+    var img = document.createElement('canvas');
+    var sc = D.scopeTexture().image;
+    img.width = 256; img.height = 256; img.className = 'scope';
+    img.getContext('2d').drawImage(sc, 0, 0, 256, 256);
+    p.appendChild(img);
+    var note = document.createElement('p');
+    note.textContent = 'Splats 4, holes 2, words BLAM KRUNCH CLANG FWOOM ZAP KA-CHUNK, scope ring. UV rects: ' +
+      Object.keys(D.UV.word).map(function (k) { return k + ' ' + D.UV.word[k].w + 'x' + D.UV.word[k].h; }).join(', ') + '.';
+    p.appendChild(note);
+    caption.decals = 'Decal atlas drawn in code, bottom-left UV, plus the scope overlay.';
+  }
+
+  function showPalette() {
+    var p = panelEl();
+    p.innerHTML = '';
+    var h = document.createElement('h2'); h.textContent = 'Palette';
+    p.appendChild(h);
+    var row = document.createElement('div'); row.className = 'row';
+    var PAL = INK.assets.toon.PAL;
+    Object.keys(PAL).forEach(function (name) {
+      var sw = document.createElement('div'); sw.className = 'sw';
+      var chip = document.createElement('div'); chip.className = 'chip';
+      chip.style.background = PAL[name];
+      var label = document.createElement('span'); label.textContent = name + '  ' + PAL[name].toUpperCase();
+      sw.appendChild(chip); sw.appendChild(label);
+      row.appendChild(sw);
+    });
+    p.appendChild(row);
+    caption.palette = 'Full palette: Ink, Paper White, Pop Teal, Amber, Gunmetal, Shadow Tint, gems and robot body colours.';
+  }
+
+  // ---- views
+  function setView(name) {
+    if (VIEWS.indexOf(name) < 0) name = 'bots';
+    view = name;
+    var is3d = ['bots', 'weapons', 'arms', 'props'].indexOf(name) >= 0;
+    renderer.domElement.style.display = is3d ? 'block' : 'none';
+    panelEl().style.display = is3d ? 'none' : 'block';
+    Object.keys(groups).forEach(function (k) { groups[k].visible = (k === name); });
+    if (!is3d) {
+      if (name === 'decals') showDecals(); else showPalette();
+    }
+    if (name === 'bots') { cam.position.set(0, 6.6, 13.4); cam.lookAt(0, 1.05, 0); }
+    if (name === 'weapons') { cam.position.set(0, 6.2, 15.5); cam.lookAt(0, 1.0, 0); }
+    if (name === 'arms') { cam.position.set(0, 0, 0); cam.lookAt(0, 0, -1); cam.fov = 58; }
+    if (name === 'props') { cam.position.set(0, 5.6, 12.5); cam.lookAt(0, 0.5, 0); }
+    if (name === 'bots' || name === 'weapons' || name === 'props') cam.fov = 40;
+    cam.updateProjectionMatrix();
+    document.getElementById('cap').textContent = caption[name] || '';
+    Array.prototype.forEach.call(document.querySelectorAll('#nav button'), function (b) {
+      b.className = b.getAttribute('data-view') === name ? 'on' : '';
+    });
+    render();
+  }
+
+  function render() { renderer.render(scene, cam); }
+
+  // ---- build all groups, nav
+  groups.bots = buildBots();
+  groups.weapons = buildWeapons();
+  groups.arms = buildArms();
+  groups.props = buildProps();
+  Object.keys(groups).forEach(function (k) { scene.add(groups[k]); });
+
+  var nav = document.getElementById('nav');
+  VIEWS.forEach(function (v) {
+    var b = document.createElement('button');
+    b.textContent = LABELS[v];
+    b.setAttribute('data-view', v);
+    b.addEventListener('click', function () { setView(v); });
+    nav.appendChild(b);
+  });
+
+  window.addEventListener('resize', function () {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    cam.aspect = window.innerWidth / window.innerHeight;
+    cam.updateProjectionMatrix();
+    render();
+  });
+
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (!still && view === 'bots') {
+      spinners.forEach(function (s, i) { s.rotation.y += dt * (0.45 + 0.05 * (i % 3)); });
+      render();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  window.__PREVIEW__ = {
+    views: VIEWS.slice(),
+    setView: setView,
+    setAngle: function (a) { spinners.forEach(function (s) { s.rotation.y = a; }); render(); }
+  };
+
+  setView(view);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>INKBOLT cover</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #15121C; overflow: hidden; }
+  #view { display: block; }
+  #logo { position: absolute; left: 3.4%; top: 4.2%; width: 34%; max-width: 620px; }
+  #logo img { width: 100%; display: block; }
+  #tag { position: absolute; left: 4%; bottom: 5.2%; font-family: Archivo, Arial, sans-serif;
+         font-weight: 800; letter-spacing: .02em; color: #FFFDF7; font-size: 2.1vw;
+         text-transform: uppercase; text-shadow: 0 3px 0 #15121C; }
+  body.portrait #logo { width: 66%; left: 8%; top: 6%; }
+  body.portrait #tag { font-size: 4.6vw; left: 8.5%; bottom: 6%; width: 80%; }
+  body.square #logo { width: 62%; left: 7%; top: 7%; }
+  body.square #tag { font-size: 4.2vw; left: 7.5%; bottom: 6.5%; width: 85%; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="logo"><img src="../src/ui/logo.svg" alt="INKBOLT"></div>
+<div id="tag">Clear the town. Crush the trash bots.</div>
+
+<script src="../../vendor/three.min.js"></script>
+<script src="../../vendor/BufferGeometryUtils.js"></script>
+<script src="../src/data/themes.js"></script>
+<script src="../src/assets/toon.js"></script>
+<script src="../src/assets/geom.js"></script>
+<script src="../src/assets/bots.js"></script>
+<script src="../src/assets/weaponmodels.js"></script>
+<script src="../src/assets/kits.js"></script>
+<script src="../src/assets/common.js"></script>
+<script src="../src/assets/decals.js"></script>
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(location.search);
+  var W = parseInt(params.get('w') || '1920', 10);
+  var H = parseInt(params.get('h') || '1080', 10);
+  document.body.className = H > W * 1.15 ? 'portrait' : (Math.abs(H - W) < 40 ? 'square' : '');
+  document.getElementById('view').width = W;
+  document.getElementById('view').height = H;
+  document.body.style.width = W + 'px';
+  document.body.style.height = H + 'px';
+
+  var renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(W, H, false);
+  renderer.setPixelRatio(1);
+  renderer.setClearColor(0x8ed2ff, 1);
+  var scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0xffe9c9, 40, 180);
+  var cam = new THREE.PerspectiveCamera(H > W ? 64 : 52, W / H, 0.1, 400);
+
+  scene.add(new THREE.HemisphereLight(0xdff2ff, 0xffd9a8, 1.0));
+  var sun = new THREE.DirectionalLight(0xfff6e8, 1.05); sun.position.set(-30, 48, 22); scene.add(sun);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.18));
+
+  // sky
+  var skyGeo = new THREE.SphereGeometry(300, 24, 12);
+  var p = skyGeo.attributes.position, cols = new Float32Array(p.count * 3);
+  var horizon = new THREE.Color(0xfff1d6), zenith = new THREE.Color(0x8ed2ff), c = new THREE.Color();
+  for (var i = 0; i < p.count; i++) {
+    var t = Math.max(0, Math.min(1, (p.getY(i) / 300 + 0.1) * 1.2)); t = t * t * (3 - 2 * t);
+    c.copy(horizon).lerp(zenith, t);
+    cols[i*3] = c.r; cols[i*3+1] = c.g; cols[i*3+2] = c.b;
+  }
+  skyGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  scene.add(new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
+
+  var mat = INK.assets.toon.worldMaterial();
+  var theme = INK.data.THEMES.toytown || INK.data.THEMES.carpark;
+  var themeId = theme.id;
+
+  function add(geom, x, y, z, ry, s) {
+    if (!geom) return null;
+    var m = new THREE.Mesh(geom, mat);
+    m.position.set(x, y || 0, z || 0);
+    if (ry) m.rotation.y = ry;
+    if (s) m.scale.setScalar(s);
+    scene.add(m);
+    return m;
+  }
+
+  var ground = INK.assets.geom.boxGeom(220, 0.4, 220, theme.palette.ground, 0);
+  add(ground, 0, -0.2, -20);
+
+  function piece(kind, x, z, w, h, d, ry, s) {
+    var g = null;
+    try { g = INK.assets.kits.piece(themeId, kind, { w: w, h: h, d: d }); } catch (e) { g = null; }
+    if (!g) g = INK.assets.geom.boxGeom(w, h, d, theme.palette.accent, 1);
+    return add(g, x, 0, z, ry, s);
+  }
+
+  // backdrop town
+  piece('watertank', -18, -46, 12, 26, 12, 0.25, 1.9);
+  piece('billboard', 22, -30, 14, 10, 1, -0.5, 1.5);
+  piece('billboard', -26, -24, 10, 8, 1, 0.8, 1.2);
+  piece('shopsign', 10, -26, 8, 8, 1, -0.2, 1.4);
+  piece('fence', -6, -18, 26, 1.6, 0.4, 0.05, 1.2);
+  piece('lamp', 14, -12, 1, 7, 1, 0, 1.2);
+  piece('cratebox', 5, -8, 2.2, 2.2, 2.2, 0.2, 1);
+  piece('barrel', -7.5, -7, 1.4, 1.8, 1.4, 0, 1);
+  piece('bench', 16, -7, 3, 1.2, 1.2, 0.5, 1);
+
+  // ink splats on the ground + wall
+  try {
+    var atlas = INK.assets.decals.atlas();
+    var uv = INK.assets.decals.UV;
+    if (atlas && uv && uv.splat && uv.splat.length) {
+      var smat = new THREE.MeshBasicMaterial({ map: atlas, transparent: true, depthWrite: false, color: 0x15121c });
+      for (var s = 0; s < 5; s++) {
+        var q = new THREE.PlaneGeometry(3 + s * 0.6, 3 + s * 0.6);
+        var b = uv.splat[s % uv.splat.length];
+        var uvs = q.attributes.uv;
+        for (var k = 0; k < uvs.count; k++) uvs.setXY(k, b.u + uvs.getX(k) * b.su, b.v + uvs.getY(k) * b.sv);
+        var dm = new THREE.Mesh(q, smat);
+        dm.rotation.x = -Math.PI / 2;
+        dm.rotation.z = s * 1.3;
+        dm.position.set(-9 + s * 4.4, 0.02, -6 - s * 1.5);
+        scene.add(dm);
+      }
+    }
+  } catch (e) {}
+
+  // robots
+  function bot(id, x, z, ry, s, y) {
+    var g = null;
+    try { g = INK.assets.bots.group ? INK.assets.bots.group(id) : null; } catch (e) { g = null; }
+    if (!g) {
+      var built = null;
+      try { built = INK.assets.bots.build(id); } catch (e2) { built = null; }
+      if (!built) return null;
+      g = new THREE.Group();
+      for (var i = 0; i < built.parts.length; i++) g.add(new THREE.Mesh(built.parts[i].geometry, mat));
+    }
+    g.position.set(x, y || 0, z);
+    g.rotation.y = ry || 0;
+    g.scale.setScalar(s || 1);
+    scene.add(g);
+    return g;
+  }
+
+  bot('bruiser', 1.6, -9.5, 0.15, 1.5);
+  bot('crawler', -2.6, -6.2, 0.6, 1.7);
+  bot('crawler', -4.4, -7.6, 0.2, 1.5);
+  bot('crawler', 3.9, -5.4, -0.4, 1.4);
+  bot('bomber', 5.4, -9.0, -0.3, 1.3);
+  bot('gunner', -6.2, -11, 0.35, 1.35);
+  bot('drone', 6.4, -6.6, 0, 1.5, 2.2);
+
+  // camera framing
+  var wide = !H || (W / H) > 1.2;
+  if (wide) {
+    cam.position.set(0.6, 1.85, 6.5);
+    cam.lookAt(0.4, 1.5, -10);
+  } else {
+    cam.position.set(0.4, 2.1, 10.5);
+    cam.lookAt(0.3, 1.8, -9);
+  }
+  cam.fov = wide ? 52 : 58;
+  cam.updateProjectionMatrix();
+
+  // viewmodel: Rivet in the foreground
+  try {
+    var vmScene = new THREE.Scene();
+    vmScene.add(new THREE.HemisphereLight(0xdff2ff, 0xffd9a8, 1.1));
+    var vd = new THREE.DirectionalLight(0xfff6e8, 1.0); vd.position.set(-4, 8, 6); vmScene.add(vd);
+    var gun = INK.assets.weaponmodels.build('rivet');
+    if (gun) {
+      gun.position.set(0.42, -0.36, -0.75);
+      gun.rotation.set(0.02, Math.PI + 0.13, 0.02);
+      gun.scale.setScalar(1.05);
+      vmScene.add(gun);
+      var arms = INK.assets.weaponmodels.arms ? INK.assets.weaponmodels.arms() : null;
+      if (arms) { arms.position.copy(gun.position); arms.rotation.copy(gun.rotation); vmScene.add(arms); }
+    }
+    var vmCam = new THREE.PerspectiveCamera(58, W / H, 0.01, 12);
+    renderer.autoClear = false;
+    renderer.clear();
+    renderer.render(scene, cam);
+    renderer.clearDepth();
+    renderer.render(vmScene, vmCam);
+    window.__coverReady = true;
+  } catch (e) {
+    renderer.render(scene, cam);
+    window.__coverReady = true;
+  }
+})();
+</script>
+</body>
+</html>

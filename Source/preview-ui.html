@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>INKBOLT UI preview</title>
+<link rel="stylesheet" href="src/ui/ui.css">
+<style>
+  /* Preview chrome only (not part of the game UI). Flat fields stand in for the 3D scene. */
+  html, body { margin: 0; height: 100%; background: #0B0A10; overflow: hidden; }
+  #sky { position: fixed; left: 0; right: 0; top: 0; height: 58%; background: #8ED2FF; }
+  #ground { position: fixed; left: 0; right: 0; bottom: 0; height: 42%; background: #F6D57A; }
+  #horizon { position: fixed; left: 0; right: 0; top: 58%; height: 10px; background: #FFF1D6; }
+  #switch { position: fixed; left: 8px; bottom: 8px; z-index: 200; display: flex; flex-wrap: wrap; gap: 4px; max-width: 70vw;
+    font: 600 12px/1.2 system-ui, sans-serif; background: #15121C; color: #FFFDF7; padding: 6px; }
+  #switch button { font: inherit; padding: 5px 8px; border: 0; background: #2B2836; color: #FFFDF7; cursor: pointer; }
+  #switch button.on { background: #12C7B6; color: #15121C; }
+  #switch .sep { width: 100%; height: 0; }
+  body.clean #switch { display: none; }
+</style>
+</head>
+<body>
+<div id="sky"></div>
+<div id="horizon"></div>
+<div id="ground"></div>
+<div id="switch" aria-label="Preview screen switcher"></div>
+
+<script src="src/ui/hud.js"></script>
+<script src="src/ui/menus.js"></script>
+<script>
+(function () {
+  'use strict';
+  // ---- mock content: level 7 Hospital, 3 zones, 182 gems, hp 68/120, mag 24/180, 3 saves ----
+  var now = Date.now();
+  var LEVELS = [];
+  for (var n = 1; n <= 20; n++) {
+    LEVELS.push({
+      n: n, theme: ['bedroom', 'backyard', 'kitchen', 'classroom', 'pool', 'mountains', 'hospital', 'toytown', 'arctic', 'military',
+        'carpark', 'stockpile', 'construction', 'bowling', 'warehouse', 'rooftops', 'arcade', 'drain', 'junkyard', 'recycling'][n - 1],
+      zones: n === 5 || n === 10 || n === 15 || n === 20 ? ['a', 'b', 'c', 'arena'] : ['a', 'b', 'c'],
+      mix: n === 7 ? { crawler: 12, gunner: 6, shieldbot: 2 } : { crawler: 18 },
+      unlocks: n === 3 ? ['buzz'] : n === 7 ? ['katana'] : n === 6 ? ['popflash'] : [],
+      boss: n === 5 ? 'skimmer' : n === 10 ? 'tank' : n === 15 ? 'colossus' : n === 20 ? 'compactor' : null,
+      time: 210
+    });
+  }
+  INK.data = {
+    WEAPONS: [
+      { id: 'pip', name: 'Pip', cls: 'pistol', slot: 1, damage: 18, rpm: 300, spreadHip: 0.8, recoilV: 1.2, falloff: 'pistol', desc: 'Quick, small and always accurate for the first shot.' },
+      { id: 'buzz', name: 'Buzz', cls: 'smg', slot: 2, damage: 11, rpm: 900, spreadHip: 2.2, recoilV: 0.5, falloff: 'smg', desc: 'A fast buzz that chews through crawler packs.' },
+      { id: 'rivet', name: 'Rivet', cls: 'rifle', slot: 3, damage: 22, rpm: 600, spreadHip: 1.4, recoilV: 0.9, falloff: 'rifle', desc: 'Punchy rifle with a rivet-gun clank.' },
+      { id: 'needle', name: 'Needle', cls: 'sniper', slot: 4, damage: 160, rpm: 45, spreadHip: 4, recoilV: 6, falloff: 'sniper', desc: 'Bolt-action. Scope in for core hits.' },
+      { id: 'cancannon', name: 'Can Cannon', cls: 'rocket', slot: 5, damage: 140, directDamage: 140, rpm: 40, spreadHip: 0.3, recoilV: 5, falloff: 'none', desc: 'Rocket with a big splash.' },
+      { id: 'katana', name: 'Katana', cls: 'melee', slot: 6, damage: 45, range: 2.6, falloff: 'none', desc: 'Three-hit combo. Block with the aim button.' }
+    ],
+    GRENADES: [{ id: 'frag', name: 'Frag Can', damage: 150, radius: 5, fuse: 2.2 }, { id: 'flash', name: 'Pop Flash', damage: 10, radius: 10, fuse: 1.5 }],
+    ENEMIES: {
+      crawler: { name: 'Crawler', firstLevel: 1, desc: 'Dented tin can on four spring legs.' },
+      gunner: { name: 'Gunner', firstLevel: 2, desc: 'Wheelie bin with a pipe gun.' },
+      shieldbot: { name: 'Shieldbot', firstLevel: 7, desc: 'Flank it, or break the shield with the axe.' }
+    },
+    BOSSES: { skimmer: { name: 'Skimmer' }, tank: { name: 'Dumpster Tank' }, colossus: { name: 'Cart Colossus' }, compactor: { name: 'Compactor Prime' } },
+    UPGRADES: [
+      { id: 'dmg', cat: 'Weapon', name: 'Heavy Slugs', max: 6, base: 40, effect: '+15% weapon damage', per: 0.15 },
+      { id: 'recoil', cat: 'Weapon', name: 'Steady Grip', max: 4, base: 30, effect: '-15% recoil', per: 0.15 },
+      { id: 'hp', cat: 'Chassis', name: 'Armor Plating', max: 6, base: 35, effect: '+20 max health', per: 20 },
+      { id: 'speed', cat: 'Chassis', name: 'Servo Legs', max: 4, base: 35, effect: '+8% move speed', per: 0.08 },
+      { id: 'magnet', cat: 'Module', name: 'Gem Magnet', max: 3, base: 25, effect: '+50% gem pickup range', per: 0.5 }
+    ],
+    UNLOCKS: { 1: ['pip'], 3: ['buzz'], 4: ['frag'], 5: ['rivet'], 6: ['popflash'], 7: ['katana'], 9: ['needle'], 12: ['cancannon'] },
+    THEMES: {
+      bedroom: { id: 'bedroom', name: "Kid's Bedroom", palette: { main: '#8ED2FF' } },
+      backyard: { id: 'backyard', name: 'Backyard', palette: { main: '#7FD36B' } },
+      kitchen: { id: 'kitchen', name: 'Kitchen', palette: { main: '#FFF0A8' } },
+      classroom: { id: 'classroom', name: 'Classroom', palette: { main: '#2F6B4F' } },
+      pool: { id: 'pool', name: 'Pool', palette: { main: '#5BD3F0' } },
+      mountains: { id: 'mountains', name: 'Mountains', palette: { main: '#7AA7E0' } },
+      hospital: { id: 'hospital', name: 'Hospital', palette: { main: '#BFEFE6' } },
+      toytown: { id: 'toytown', name: 'Toy Town', palette: { main: '#FF8A3D' } },
+      arctic: { id: 'arctic', name: 'Arctic Land', palette: { main: '#DFF4FF' } },
+      military: { id: 'military', name: 'Military Base', palette: { main: '#9FB06A' } },
+      carpark: { id: 'carpark', name: 'Car Park', palette: { main: '#8ED2FF' } },
+      stockpile: { id: 'stockpile', name: 'Stockpile Club', palette: { main: '#FF6B4A' } },
+      construction: { id: 'construction', name: 'Construction Site', palette: { main: '#FFC23A' } },
+      bowling: { id: 'bowling', name: 'Bowling Alley', palette: { main: '#2C2A6E' } },
+      warehouse: { id: 'warehouse', name: 'Warehouse', palette: { main: '#BFE6FF' } },
+      rooftops: { id: 'rooftops', name: 'Rooftops', palette: { main: '#8ED2FF' } },
+      arcade: { id: 'arcade', name: 'Arcade', palette: { main: '#3A2F7A' } },
+      drain: { id: 'drain', name: 'Storm Drain', palette: { main: '#6FB7A8' } },
+      junkyard: { id: 'junkyard', name: 'Junkyard', palette: { main: '#D9663B' } },
+      recycling: { id: 'recycling', name: 'Recycling Plant', palette: { main: '#4FA36A' } }
+    },
+    LEVELS: LEVELS
+  };
+  var slots = [
+    { id: 1, level: 7, highest: 6, gems: 182, seed: 918273, saved: now - 12 * 60000, loadout: {}, best: { 1: 212, 2: 300, 3: 188, 4: 240, 5: 402, 6: 366 } },
+    { id: 2, level: 3, highest: 2, gems: 64, seed: 4411, saved: now - 26 * 3600000, loadout: {}, best: { 1: 230, 2: 295 } },
+    { id: 3, level: 12, highest: 11, gems: 1204, seed: 77310, saved: now - 2 * 86400000, loadout: {}, best: {} }
+  ];
+  INK.core = {
+    saves: {
+      list: function () { return slots; },
+      ago: function (ms) { var m = Math.round(ms / 60000); return m < 60 ? m + ' min ago' : m < 48 * 60 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; },
+      saveSettings: function () {}
+    },
+    upgrades: {
+      cost: function (base, l) { return Math.round(base * Math.pow(1.5, l) / 5) * 5; },
+      rerollCost: function (k) { return 10 + 10 * k; }
+    }
+  };
+  var save = slots[0];
+  var game = {
+    state: 'play', gems: 182, levelIndex: 7, upgrades: { dmg: 2, hp: 1, magnet: 1 },
+    loadout: { pistol: 'pip', smg: 'buzz', rifle: 'rivet', sniper: 'needle', rocket: 'cancannon', melee: 'katana', grenade: 'frag' },
+    save: save,
+    settings: { sfx: true, mouseSens: 1.0, touchSens: 1.0, fov: 85, invertY: false, graphics: 'auto', shake: true, headBob: true, reduceFlash: false },
+    zones: { current: 1, zoneCount: 3, alive: 4 },
+    weapons: {
+      current: { id: 'rivet', name: 'Rivet', cls: 'rifle' }, mag: 24, reserve: 180, reloading: false, spread: 1.6,
+      grenades: { frag: 2, flash: 1 }, grenade: 'frag', cook: 0,
+      slotInfo: function () {
+        return [{ id: 'pip', name: 'Pip', active: false, key: 1 }, { id: 'buzz', name: 'Buzz', active: false, key: 2 },
+          { id: 'rivet', name: 'Rivet', active: true, key: 3 }, { id: 'katana', name: 'Katana', active: false, key: 6 }];
+      },
+      cycle: function () {}, equip: function () {}, setGrenade: function () {}
+    },
+    player: { health: 68, maxHealth: 120, yaw: 0, pos: { x: 0, y: 0, z: 0 } },
+    stats: { elapsed: 615 }, flash: 0, camera: { fov: 85 }, time: 615,
+    input: { isMobile: false, setButton: function () {} },
+    platform: { ads: true },
+    retriesLeft: 2
+  };
+  var noted = function (name) {
+    return function () { if (game.hud) game.hud.toast('game.' + name + '()'); };
+  };
+  ['continueSlot', 'newGame', 'deleteSlot', 'startLevel', 'replayLevel', 'restartLevel', 'resume', 'pause', 'returnToTitle',
+    'openBench', 'buyUpgrade', 'rerollBench', 'saveAndNext', 'doubleGems', 'revive', 'equipWeapon', 'setSetting',
+    'resetProgress', 'beginPlay', 'openScreen', 'closeScreen', 'retryLevel'].forEach(function (k) { game[k] = noted(k); });
+
+  game.hud = new INK.ui.HUD(game);
+  game.hud.mount();
+  game.menus = new INK.ui.Menus(game);
+  game.menus.mount();
+  window.game = game;
+
+  // ---- live HUD: a few kills in the feed, a damage arc and a hit marker to check the states ----
+  game.hud.pushKill('Crawler', 2, 'pip');
+  game.hud.pushKill('Gunner', 2, 'rivet');
+  game.hud.pushKill('Crawler', 2, 'frag');
+  game.hud.pushKill('Shieldbot', 5, 'katana');
+  game.hud.damageArc(Math.PI * 0.6);
+  game.hud.hitMarker('core');
+  game.hud.pulseGems();
+  var last = performance.now();
+  (function frame(t) {
+    var dt = Math.min(0.1, (t - last) / 1000);
+    last = t;
+    game.hud.update(dt);
+    if (game.menus && game.menus._frame) game.menus._frame();
+    requestAnimationFrame(frame);
+  })(last);
+
+  // ---- screen switcher (preview chrome) ----
+  var scenes = [
+    ['Title', function () { game.state = 'title'; game.menus.open('title', { slots: slots }, { reset: true }); }],
+    ['Continue (full)', function () { game.menus.open('continue', { mode: 'replace' }, { reset: true }); }],
+    ['Trail map', function () { game.menus.open('trail', {}, { reset: true }); }],
+    ['Garage', function () { game.menus.open('garage', {}, { reset: true }); }],
+    ['Level intro', function () { game.menus.open('levelintro', { level: LEVELS[6] }, { reset: true }); }],
+    ['Pause', function () { game.state = 'paused'; game.menus.open('pause', { level: 7, zone: 2, zones: 3, gems: 182 }, { reset: true }); }],
+    ['Results', function () {
+      game.menus.open('results', {
+        level: 7, theme: 'hospital', boss: false, time: 615, kills: 44, corePct: 38, deaths: 1, gems: 46,
+        robotsGems: 30, clearBonus: 20, noDeathBonus: 0, totalGems: 50, canDouble: true
+      }, { reset: true });
+    }],
+    ['Results (boss)', function () {
+      game.menus.open('results', {
+        level: 10, theme: 'military', boss: true, time: 812, kills: 71, corePct: 22, deaths: 2, gems: 214,
+        robotsGems: 150, clearBonus: 65, noDeathBonus: 0, totalGems: 214, canDouble: true
+      }, { reset: true });
+    }],
+    ['Bench', function () {
+      game.gems = 182;
+      game.menus.open('bench', { cards: [
+        { id: 'dmg', name: 'Heavy Slugs', cat: 'Weapon', effect: '+15% weapon damage', max: 6, level: 2, next: '130%', price: 60, pips: 6 },
+        { id: 'hp', name: 'Armor Plating', cat: 'Chassis', effect: '+20 max health', max: 6, level: 1, next: '140', price: 55, pips: 6 },
+        { id: 'magnet', name: 'Gem Magnet', cat: 'Module', effect: '+50% gem pickup range', max: 3, level: 1, next: '100%', price: 40, pips: 3 }
+      ], gems: 182, rerollCost: 10, buys: 0 }, { reset: true });
+    }],
+    ['Fail', function () { game.menus.open('fail', { level: 7, theme: 'hospital', gems: 182 }, { reset: true }); }],
+    ['Settings', function () { game.menus.open('settings', {}, { reset: true }); }],
+    ['Reset confirm', function () { game.menus.open('settings', {}, { reset: true }); game.menus.open('reset', {}); }],
+    ['Rotate hint', function () { game.menus.open('rotate', {}, { reset: true }); }],
+    ['Controls', function () { game.menus.open('controls', {}, { reset: true }); }],
+    ['Click to resume', function () { game.menus.open('clickresume', {}, { reset: true }); }],
+    ['HUD in play', function () { game.state = 'play'; game.input.isMobile = false; game.menus.clear(); }],
+    ['HUD dead', function () { game.state = 'dead'; game.hud.eliminated('Shieldbot', 2); game.menus.clear(); }],
+    ['Touch in play', function () { game.state = 'play'; game.input.isMobile = true; game.menus.clear(); }]
+  ];
+  var bar = document.getElementById('switch');
+  var buttons = scenes.map(function (s, i) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = s[0];
+    b.addEventListener('click', function () {
+      s[1]();
+      buttons.forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+    });
+    bar.appendChild(b);
+    return b;
+  });
+  if (/clean/.test(location.search)) document.body.classList.add('clean');
+  var start = (location.hash || '').replace('#', '');
+  var pick = Math.max(0, scenes.findIndex(function (s) { return s[0].toLowerCase().replace(/[^a-z]/g, '') === start; }));
+  buttons[pick].click();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,928 @@
+/* INKBOLT — UI styles. Ink machined plates over the 3D scene: 45-degree chamfers (clip-path),
+   a 3 px ink outline, a flat 4 px cel plate underneath (printed shadow, never blurred).
+   Archivo only: display = wdth 125 wght 900 caps; text = wdth 100 wght 600 sentence case.
+   Section order matters: base, plates, controls, menus, HUD, touch, responsive. */
+
+/* ---------- font: one variable file, wdth 62 to 125 and wght 100 to 900 ----------
+   The path is relative to this file: Inkbolt/vendor. The build replaces this url with the base64 woff2.
+   No local() sources, so every machine draws the same face. */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: block;
+  src: url('../../../vendor/archivo-latin.woff2') format('woff2');
+}
+
+/* ---------- palette and tokens ---------- */
+:root {
+  --ik-ink: #15121C;
+  --ik-paper: #FFFDF7;
+  --ik-cream: #FFF1D6;
+  --ik-sky: #8ED2FF;
+  --ik-teal: #12C7B6;
+  --ik-tangerine: #FF8A3D;
+  --ik-bubblegum: #FF7FB0;
+  --ik-sand: #F6D57A;
+  --ik-purple: #8A6CD8;
+  --ik-green: #5BCF4A;
+  --ik-blue: #2F7BEA;
+  --ik-red: #F0443A;
+  --ik-amber: #FFB21E;
+  --ik-gunmetal: #2B2A33;
+  --ik-shadow: #5E4F8C;
+  --ik-well: #2B2836;
+  --ik-dim: rgba(255, 253, 247, 0.72);
+  --sat: env(safe-area-inset-top, 0px);
+  --sr: env(safe-area-inset-right, 0px);
+  --sb: env(safe-area-inset-bottom, 0px);
+  --sl: env(safe-area-inset-left, 0px);
+}
+
+[hidden] { display: none !important; }
+
+/* ---------- typography ---------- */
+.ik-disp {
+  font-family: Archivo, system-ui, sans-serif;
+  font-stretch: 125%;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0;
+  line-height: 1;
+}
+.ik-txt {
+  font-family: Archivo, system-ui, sans-serif;
+  font-stretch: 100%;
+  font-weight: 600;
+  text-transform: none;
+  line-height: 1.3;
+}
+.ik-num { font-variant-numeric: tabular-nums; }
+/* pin the variable axes too, so headings are expanded black and body text is normal width */
+.ik-disp, .ik-cap, .ik-band, .ik-wname, .ik-seg-b, .ik-gd-name, .ik-gtog, .ik-tbtn > .pf { font-variation-settings: 'wdth' 125, 'wght' 900; }
+.ik-txt, .ik-btn-s, .ik-card-del { font-variation-settings: 'wdth' 100, 'wght' 600; }
+.ik-cap {
+  font-family: Archivo, system-ui, sans-serif;
+  font-stretch: 125%;
+  font-weight: 900;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+.ik-h { font-size: clamp(30px, 4.2vw, 44px); margin: 0; }
+.ik-h2 { font-size: 22px; margin: 0; }
+.ik-sub { font-size: 15px; margin: 0; color: var(--ik-dim); }
+.ik-head { display: flex; flex-direction: column; gap: 6px; }
+.ik-head .ik-h { font-family: Archivo, system-ui, sans-serif; font-stretch: 125%; font-weight: 900; text-transform: uppercase; line-height: 1; }
+
+/* a face (.pf) is a block unless its own class sets a display (flex rows, columns and grids below) */
+.pf { display: block; box-sizing: border-box; }
+
+/* ---------- the plate: outline layer, face layer, cel underneath ---------- */
+.ik-plate {
+  --c: 10px;
+  --ci: calc(var(--c) - 2px);
+  --clip: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)),
+    calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
+  --clip-in: polygon(var(--ci) 0, calc(100% - var(--ci)) 0, 100% var(--ci), 100% calc(100% - var(--ci)),
+    calc(100% - var(--ci)) 100%, var(--ci) 100%, 0 calc(100% - var(--ci)), 0 var(--ci));
+  --face: var(--ik-ink);
+  --hi: #2A2635;
+  --cel: #07060B;
+  --outline: var(--ik-ink);
+  --text: var(--ik-paper);
+  position: relative;
+  display: block;
+  isolation: isolate;
+  box-sizing: border-box;
+  color: var(--text);
+}
+.ik-plate::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--cel);
+  clip-path: var(--clip);
+  z-index: -2;
+}
+.ik-plate::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 4px;
+  background: var(--outline);
+  clip-path: var(--clip);
+  z-index: -1;
+}
+.ik-plate > .pf {
+  position: relative;
+  z-index: 0;
+  margin: 3px 3px 7px 3px;
+  background: var(--face);
+  clip-path: var(--clip-in);
+}
+.ik-plate--red { --face: var(--ik-red); --hi: #FF6A62; --cel: #A92B25; --text: var(--ik-ink); }
+.ik-plate--blue { --face: var(--ik-blue); --hi: #4A8FF2; --cel: #1D4FA3; --text: var(--ik-paper); }
+.ik-plate--paper { --face: var(--ik-paper); --hi: #FFFFFF; --cel: #CFC6B0; --text: var(--ik-ink); }
+.ik-plate--teal { --face: var(--ik-teal); --hi: #4FE0D1; --cel: #0A8A7E; --text: var(--ik-ink); }
+.ik-plate--ink { --face: var(--ik-ink); --hi: #2E2938; --cel: #050409; --text: var(--ik-paper); }
+.ik-plate:focus-visible { outline: none; --outline: var(--ik-teal); }
+
+/* ---------- buttons ---------- */
+.ik-btn {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 80ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.ik-btn-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-height: 46px;
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+.ik-btn:hover > .pf { background: var(--hi); }
+.ik-btn:active { transform: translate(0, 2px) scale(0.985); }
+.ik-btn:disabled { opacity: 0.45; cursor: default; }
+.ik-btn:disabled:hover > .pf { background: var(--face); }
+.ik-btn-t { font-size: 18px; }
+.ik-btn-s { font-size: 15px; font-family: Archivo, system-ui, sans-serif; font-stretch: 100%; font-weight: 600; text-transform: none; }
+.ik-v-teal { --face: var(--ik-teal); --hi: #4FE0D1; --cel: #0A8A7E; --text: var(--ik-ink); }
+.ik-v-teal:focus-visible { --outline: var(--ik-paper); }
+.ik-v-paper { --face: var(--ik-paper); --hi: #FFFFFF; --cel: #CFC6B0; --text: var(--ik-ink); }
+.ik-v-ink { --face: #211D2B; --hi: #2E2938; --cel: #050409; --text: var(--ik-paper); }
+.ik-v-red { --face: var(--ik-red); --hi: #FF6A62; --cel: #A92B25; --text: var(--ik-ink); }
+.ik-v-red:focus-visible, .ik-v-paper:focus-visible, .ik-v-ink:focus-visible { --outline: var(--ik-teal); }
+.ik-btn-sm { display: inline-block; width: auto; min-width: 140px; }
+.ik-btn-sm .ik-btn-in { min-height: 48px; padding: 0 14px; }
+.ik-btn-sm .ik-btn-t { font-size: 15px; }
+.ik-buy { margin-top: 4px; }
+.ik-splat {
+  position: absolute;
+  right: -6px;
+  top: -8px;
+  width: 26px;
+  height: 26px;
+  background: var(--ik-ink);
+  clip-path: polygon(50% 0, 62% 26%, 92% 12%, 76% 40%, 100% 56%, 72% 66%, 84% 96%, 56% 78%, 40% 100%, 34% 74%, 6% 88%, 22% 58%, 0 44%, 24% 36%, 8% 8%, 36% 22%);
+  pointer-events: none;
+  z-index: 2;
+}
+.ik-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.ik-actions > .ik-btn { flex: 1 1 200px; }
+.ik-actions > .ik-btn-sm { flex: 0 0 auto; }
+.ik-actions.ik-stack { flex-direction: column; flex-wrap: nowrap; }
+.ik-actions.ik-stack > .ik-btn { flex: none; }
+.ik-tag { display: inline-block; padding: 6px 10px; background: var(--ik-well); color: var(--ik-paper); }
+
+/* hazard tab: teal and ink stripes (flat hard stops) */
+.ik-hazard {
+  display: block;
+  height: 10px;
+  background: repeating-linear-gradient(-45deg, var(--ik-teal) 0 8px, var(--ik-ink) 8px 16px);
+}
+
+/* plain focus rings for non-plate controls */
+button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid var(--ik-teal);
+  outline-offset: 2px;
+}
+
+/* ---------- screens and panels ---------- */
+.ik-menus, .ik-hud, .ik-touch-ui, .ik-wipe, .ik-radial {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 100vh;
+  height: 100dvh;
+  font-family: Archivo, system-ui, sans-serif;
+  font-size: 15px;
+  color: var(--ik-paper);
+  -webkit-font-smoothing: antialiased;
+}
+.ik-menus { z-index: 50; }
+.ik-scrim { position: absolute; inset: 0; background: rgba(21, 18, 28, 0.55); }
+.ik-menus[data-screen="title"] .ik-scrim { display: none; }
+.ik-layer { position: absolute; inset: 0; }
+.ik-screen {
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.ik-wrap {
+  min-height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: calc(var(--sat) + 16px) calc(var(--sr) + 16px) calc(var(--sb) + 16px) calc(var(--sl) + 16px);
+}
+.ik-s-trail .ik-wrap { justify-content: flex-start; }
+.ik-panel { width: 100%; max-width: 560px; }
+.ik-panel.ik-wide { max-width: 920px; }
+.ik-panel.ik-narrow, .ik-narrow { max-width: 480px; }
+.ik-panel-in { display: flex; flex-direction: column; gap: 16px; padding: 22px 24px 20px; box-sizing: border-box; }
+.ik-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; width: 100%; max-width: 1040px; }
+.ik-two > .ik-panel { max-width: none; }
+.ik-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; width: 100%; max-width: 1040px; }
+
+/* ---------- title ---------- */
+.ik-s-title { overflow: hidden; }
+/* title: a column on the left (portrait: full width, menu at the bottom). The menu scrolls if the space runs out. */
+.ik-tcol {
+  position: absolute;
+  top: calc(var(--sat) + 18px);
+  bottom: calc(var(--sb) + 16px);
+  left: calc(var(--sl) + 18px);
+  width: min(360px, 40vw);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.ik-logo { flex: 0 0 auto; width: clamp(220px, 24vw, 300px); }
+.ik-logo > svg { display: block; width: 100%; height: auto; }
+.ik-tmenu {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 8px 4px 2px;
+  box-sizing: border-box;
+}
+/* the title's one primary button: CONTINUE large, the save's level, gems and age under it */
+.ik-cont-in { flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; min-height: 96px; padding: 14px 18px; }
+.ik-cont-t { font-size: 30px; }
+.ik-cont-m { display: flex; flex-direction: column; gap: 2px; }
+.ik-cont-m1 { font-size: 18px; }
+.ik-cont-m2 { font-size: 15px; opacity: 0.8; }
+.ik-cards { display: flex; flex-direction: column; gap: 8px; }
+.ik-cards--wide { width: 100%; }
+.ik-card { width: 100%; }
+.ik-card-in { position: relative; display: flex; align-items: stretch; min-height: 64px; }
+.ik-card-in.ik-card-asking { flex-direction: column; align-items: stretch; }
+.ik-card-strip { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; }
+.ik-card-go {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 8px 10px 22px;
+  min-height: 48px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ik-card-go:hover { background: var(--ik-well); }
+.ik-card-t { font-size: 18px; }
+.ik-card-s { font-size: 15px; color: var(--ik-dim); }
+.ik-card-del {
+  flex: 0 0 auto;
+  min-width: 56px;
+  min-height: 48px;
+  border: 0;
+  background: none;
+  color: var(--ik-paper);
+  font: 600 15px/1 Archivo, system-ui, sans-serif;
+  cursor: pointer;
+}
+.ik-card-del:hover { background: var(--ik-red); color: var(--ik-ink); }
+.ik-card-q { padding: 12px 14px 0 22px; font-size: 15px; }
+.ik-card-acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px 10px 22px; }
+.ik-card--empty .ik-card-empty { display: block; padding: 16px 16px 16px 22px; color: var(--ik-dim); }
+.ik-card-in .ik-card-empty { font-size: 15px; }
+
+/* ---------- segmented controls and rows ---------- */
+.ik-seg { display: inline-flex; background: var(--ik-well); }
+.ik-seg-3 { display: flex; width: 100%; }
+.ik-seg-3 .ik-seg-b { flex: 1 1 0; }
+.ik-seg-b {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  background: var(--ik-well);
+  color: var(--ik-paper);
+  font: 900 15px/1 Archivo, system-ui, sans-serif;
+  font-stretch: 125%;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.ik-seg-b.on { background: var(--ik-teal); color: var(--ik-ink); }
+.ik-rows { display: flex; flex-direction: column; gap: 4px; }
+.ik-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 0;
+  border-bottom: 2px solid var(--ik-well);
+}
+.ik-row-s { flex-direction: column; align-items: stretch; }
+.ik-row-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.ik-row-l { font-size: 15px; }
+.ik-row-v { font-size: 22px; color: var(--ik-teal); }
+.ik-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 64px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: #3F3A52;
+  box-shadow: inset 0 0 0 2px #77709A;
+  cursor: pointer;
+}
+.ik-switch.on { background: var(--ik-teal); box-shadow: none; }
+.ik-knob {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 26px;
+  height: 26px;
+  background: var(--ik-paper);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  transition: transform 120ms ease-out;
+}
+.ik-switch.on .ik-knob { transform: translateX(30px); background: var(--ik-ink); }
+.ik-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 34px;
+  margin: 4px 0 0;
+  background: transparent;
+  cursor: pointer;
+}
+.ik-range::-webkit-slider-runnable-track { height: 10px; background: var(--ik-well); }
+.ik-range::-moz-range-track { height: 10px; background: var(--ik-well); }
+.ik-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -7px;
+  background: var(--ik-paper);
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+.ik-range::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ik-paper);
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+.ik-danger { --outline: var(--ik-red); }
+
+/* settings: the panel never outgrows the viewport. The rows scroll inside it while the title and the action row stay put.
+   The scroll box ends in a hazard tape edge (the brand's teal and ink stripes). The edge sits outside the scrolled
+   content, so it never covers a row; it reads as a scroll cue whenever rows continue past it. */
+.ik-s-settings .ik-panel { display: flex; flex-direction: column; max-height: calc(100vh - var(--sat) - var(--sb) - 32px); max-height: calc(100dvh - var(--sat) - var(--sb) - 32px); }
+.ik-s-settings .ik-panel > .pf { flex: 1 1 auto; min-height: 0; }
+.ik-s-settings .ik-panel-in > :not(.ik-rows) { flex: none; }
+.ik-s-settings .ik-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ik-teal) var(--ik-well);
+  border-bottom: 10px solid transparent;
+  border-image: repeating-linear-gradient(-45deg, var(--ik-teal) 0 8px, var(--ik-ink) 8px 16px) 0 0 10 0;
+}
+.ik-s-settings .ik-rows > * { flex: none; }
+.ik-s-settings .ik-panel-in { gap: 10px; padding: 16px 24px; }
+.ik-s-settings .ik-rows { gap: 2px; padding-top: 0; border-bottom: 3px solid var(--ik-teal); border-image: none; }
+.ik-s-settings .ik-row { min-height: 40px; padding: 3px 0; box-sizing: border-box; }
+.ik-s-settings .ik-row-s { gap: 3px; }
+.ik-s-settings .ik-range { height: 24px; margin: 0; }
+.ik-s-settings .ik-seg-b { min-height: 36px; }
+.ik-s-settings .ik-rows::before { content: 'SCROLL FOR MORE SETTINGS ↓'; position: sticky; top: 0; z-index: 2; padding: 4px 0; background: var(--ik-ink); color: var(--ik-teal); font-size: 11px; letter-spacing: 1px; }
+
+/* ---------- trail map ---------- */
+.ik-map {
+  --cols: 5;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: minmax(136px, auto);
+  gap: 6px;
+  width: 100%;
+  max-width: 920px;
+  box-sizing: border-box;
+}
+.ik-map-wrap { width: 100%; max-width: 920px; min-height: 0; }
+.ik-map-scroll { max-height: 54vh; max-height: 54dvh; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: var(--ik-teal) var(--ik-well); scrollbar-width: thin; border-bottom: 3px solid var(--ik-teal); }
+.ik-scroll-note { padding: 6px 10px; background: var(--ik-ink); color: var(--ik-teal); font-size: 12px; text-align: center; }
+.ik-map.ik-cols-2 { --cols: 2; grid-auto-rows: minmax(150px, auto); }
+.ik-trail-svg { display: none; position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; z-index: 1; }
+.ik-trail { position: absolute; left: 0; top: 0; overflow: visible; }
+.ik-trail path { fill: none; stroke: var(--ik-ink); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 0 12; }
+.ik-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
+}
+/* the theme label is a paper chip across the top of its tile, clamped to two lines; it never sits under a node */
+.ik-cell-l {
+  position: relative;
+  z-index: 3;
+  align-self: flex-start;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 3px 6px 2px;
+  background: var(--ik-paper);
+  color: var(--ik-ink);
+  font-size: 12px;
+  line-height: 1.15;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  hyphens: none;
+}
+.ik-cell-l--long { font-size: 11px; }
+.ik-node { z-index: 2; flex: 0 0 auto; width: 72px; margin: auto; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.ik-node-in { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 4px; box-sizing: border-box; }
+.ik-node-n { font-size: 22px; line-height: 1.2; }
+/* best time sits in its own ink chip under the number */
+.ik-node-b { position: relative; z-index: 3; align-self: center; margin: 3px 0 0; display: inline-block; padding: 2px 4px 1px; background: var(--ik-ink); color: var(--ik-paper); font-size: 12px; line-height: 1.1; white-space: nowrap; }
+.ik-node-sil .ik-ico { width: 56px; height: 56px; }
+.ik-node--boss { width: 112px; }
+.ik-node--boss .ik-node-in { min-height: 72px; }
+.ik-node--cleared { --face: var(--ik-paper); --text: var(--ik-ink); }
+.ik-node--next { --face: var(--ik-teal); --hi: #4FE0D1; --cel: #0A8A7E; --text: var(--ik-ink); animation: ik-breathe 1.2s ease-in-out infinite; }
+.ik-node--locked { --face: var(--ik-ink); --hi: #2E2938; --cel: #050409; --text: #C9C3D7; }
+.ik-node--locked > .pf { background: repeating-linear-gradient(135deg, var(--ik-ink) 0 5px, var(--ik-well) 5px 9px); }
+.ik-node--boss .ik-node-n { font-size: 22px; }
+.ik-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 15px; width: 100%; max-width: 920px; }
+.ik-lg { display: inline-flex; align-items: center; gap: 2px; }
+.ik-sw { display: inline-block; width: 14px; height: 14px; margin-right: 6px; box-shadow: 0 0 0 2px var(--ik-ink); }
+.ik-sw-cleared { background: var(--ik-paper); }
+.ik-sw-next { background: var(--ik-teal); }
+.ik-sw-locked { background: repeating-linear-gradient(135deg, var(--ik-ink) 0 3px, var(--ik-well) 3px 6px); }
+.ik-sw-boss { background: var(--ik-red); }
+.ik-sheet { width: 100%; max-width: 920px; }
+.ik-sheet-p { max-width: none; }
+.ik-sheet-t { font-size: 30px; }
+
+/* ---------- garage ---------- */
+.ik-garage { align-items: start; }
+.ik-gcol { display: flex; flex-direction: column; gap: 14px; }
+.ik-gpanel .ik-panel-in { gap: 14px; }
+.ik-grow { display: flex; flex-direction: column; gap: 6px; }
+.ik-grow-l { font-size: 13px; color: var(--ik-dim); }
+.ik-gplates { display: flex; flex-wrap: wrap; gap: 8px; }
+.ik-wplate { width: 112px; }
+.ik-wplate-in { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 84px; padding: 8px 6px; box-sizing: border-box; text-align: center; }
+.ik-wplate-ico .ik-ico { width: 44px; height: 44px; }
+.ik-wplate-n { font-size: 13px; }
+.ik-wplate-s { font-size: 13px; }
+.ik-wplate.on { --face: var(--ik-teal); --hi: #4FE0D1; --cel: #0A8A7E; --text: var(--ik-ink); }
+.ik-wplate.sel { --outline: var(--ik-paper); }
+.ik-wplate.locked { --face: var(--ik-ink); --cel: #050409; --text: #8F8AA0; }
+.ik-wplate.locked > .pf { background: repeating-linear-gradient(135deg, var(--ik-ink) 0 5px, var(--ik-well) 5px 9px); }
+.ik-wplate.locked .ik-wplate-ico { color: var(--ik-shadow); }
+.ik-gdetail .ik-panel-in { gap: 12px; }
+.ik-gd-meta { color: var(--ik-dim); }
+.ik-gd-name { font-family: Archivo, system-ui, sans-serif; font-stretch: 125%; font-weight: 900; text-transform: uppercase; font-size: clamp(30px, 4.2vw, 44px); line-height: 1; margin: 0; }
+.ik-stats { display: flex; flex-direction: column; gap: 10px; }
+.ik-stat { display: grid; grid-template-columns: 96px minmax(0, 1fr) 112px; gap: 10px; align-items: center; }
+.ik-stat-k { font-size: 13px; }
+.ik-bar { display: block; height: 12px; background: var(--ik-well); }
+.ik-bar-f { display: block; height: 100%; width: 0; background: var(--ik-teal); }
+.ik-stat-v { text-align: right; font-size: 15px; }
+.ik-ulist { display: flex; flex-direction: column; gap: 10px; }
+.ik-urow.dim { opacity: 0.55; }
+.ik-urow-in { display: flex; align-items: center; gap: 12px; padding: 12px 14px; box-sizing: border-box; }
+.ik-urow-b { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ik-urow-n { font-size: 18px; }
+.ik-urow-e { font-size: 15px; }
+.ik-urow-l { font-size: 13px; white-space: nowrap; }
+.ik-band {
+  flex: 0 0 auto;
+  display: inline-block;
+  padding: 4px 8px;
+  font-family: Archivo, system-ui, sans-serif;
+  font-stretch: 125%;
+  font-weight: 900;
+  font-size: 13px;
+  text-transform: uppercase;
+  color: var(--ik-ink);
+  background: var(--ik-paper);
+}
+.ik-band.cat-weapon { background: var(--ik-tangerine); }
+.ik-band.cat-chassis { background: var(--ik-teal); }
+.ik-band.cat-module { background: var(--ik-purple); color: var(--ik-paper); }
+.ik-lvl { display: inline-flex; gap: 3px; align-items: center; }
+.ik-lv { display: block; width: 12px; height: 8px; background: var(--ik-well); }
+.ik-lv.on { background: var(--ik-teal); }
+
+/* ---------- level intro ---------- */
+.ik-intro .ik-panel-in { align-items: center; text-align: center; gap: 12px; }
+.ik-intro-k { font-size: clamp(44px, 8vw, 68px); }
+.ik-intro-t { font-size: clamp(22px, 3vw, 30px); }
+.ik-intro-bar { width: 100%; height: 10px; background: var(--ik-well); }
+.ik-intro-fill { height: 100%; width: 100%; background: var(--ik-teal); transform-origin: 0 50%; transform: scaleX(0); animation: ik-fill 4.2s linear forwards; }
+.ik-newcard { width: 100%; }
+.ik-newcard-in { display: flex; align-items: center; gap: 14px; padding: 12px 14px; box-sizing: border-box; text-align: left; }
+.ik-newcard-ico .ik-ico { width: 52px; height: 52px; }
+.ik-newcard-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ik-newcard-n { font-size: 22px; }
+.ik-newcard-l { font-size: 15px; margin: 0; }
+.ik-s-levelintro .ik-panel { animation: ik-wipein 0.32s ease-out; }
+
+/* ---------- pause and controls ---------- */
+.ik-pause { align-items: start; }
+.ik-controls .ik-panel-in { gap: 12px; }
+.ik-keys { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; margin: 0; }
+.ik-keys dt { font-size: 15px; margin: 0; }
+.ik-keys dd { margin: 0; text-align: right; color: var(--ik-teal); font-size: 15px; }
+.ik-key { font-variant-numeric: tabular-nums; }
+
+/* ---------- results ---------- */
+.ik-res-grid { align-items: start; }
+.ik-table, .ik-gbreak { display: flex; flex-direction: column; gap: 8px; }
+.ik-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 6px; border-bottom: 2px solid var(--ik-well); }
+.ik-kv-k { font-size: 15px; }
+.ik-kv-v { font-size: 22px; }
+.ik-total { display: flex; flex-direction: column; gap: 4px; }
+.ik-total-n { display: flex; align-items: center; gap: 10px; font-size: clamp(44px, 6vw, 68px); color: var(--ik-teal); }
+.ik-total-n .ik-ico { width: 40px; height: 40px; }
+.ik-stamp { align-self: flex-start; padding: 6px 12px; background: var(--ik-red); color: var(--ik-ink); font-size: 18px; }
+
+/* ---------- upgrade bench ---------- */
+.ik-bgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.ik-bgrid > p { grid-column: 1 / -1; margin: 0; }
+.ik-ucard { --face: var(--ik-paper); --hi: #FFFFFF; --cel: #CFC6B0; --text: var(--ik-ink); min-width: 0; display: flex; flex-direction: column; }
+.ik-ucard > .pf { flex: 1 1 auto; }
+.ik-ucard-in { display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 12px; box-sizing: border-box; min-height: 290px; }
+.ik-ucard-n { font-size: 30px; }
+.ik-ucard-e { font-size: 15px; margin: 0; }
+.ik-ucard-v { font-size: 18px; font-family: Archivo, system-ui, sans-serif; font-stretch: 100%; font-weight: 600; }
+.ik-ucard-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
+.ik-ucard .ik-band { align-self: flex-start; }
+.ik-ucard .ik-btn { margin-top: 4px; }
+.ik-ucard .ik-buy .pf { background: var(--ik-ink); }
+.ik-ucard .ik-buy .ik-btn-t { color: var(--ik-paper); }
+.ik-gemtot { display: flex; align-items: center; gap: 8px; font-size: 30px; color: var(--ik-teal); }
+.ik-gemtot .ik-ico { width: 26px; height: 26px; }
+/* bench bar: Reroll and Save gems are secondary, Next level is the one primary plate on the right */
+.ik-bbar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; width: 100%; }
+.ik-bbar > .ik-bsec { flex: 0 1 200px; min-width: 0; }
+.ik-bbar > .ik-bpri { flex: 1 1 260px; }
+.ik-bbar .ik-btn-t { white-space: nowrap; }
+.ik-bbar .ik-v-ink .ik-btn-t { color: var(--ik-paper); }
+.ik-bbar .ik-bsec .ik-btn-in { padding-left: 12px; padding-right: 12px; }
+@media (max-width: 560px) { .ik-bbar .ik-bsec .ik-btn-t { font-size: 14px; } }
+
+/* ---------- fail, reset, rotate, click to resume ---------- */
+.ik-fail { --face: var(--ik-red); --hi: #FF6A62; --cel: #A92B25; --text: var(--ik-ink); }
+.ik-fail .ik-sub { color: var(--ik-ink); }
+.ik-fail .ik-btn-s { color: var(--ik-ink); }
+.ik-rot-ico { display: flex; justify-content: center; }
+.ik-rot-ico .ik-ico { width: 72px; height: 72px; color: var(--ik-teal); }
+.ik-phone { color: var(--ik-teal); }
+
+/* ---------- generic icons ---------- */
+.ik-ico { display: block; width: 1em; height: 1em; fill: currentColor; stroke: none; flex: 0 0 auto; }
+.ik-ico-w { display: inline-flex; align-items: center; justify-content: center; }
+.ik-sil { color: inherit; }
+.ik-lock { color: var(--ik-shadow); }
+.ik-gem { color: var(--ik-teal); }
+.ik-gem-chip { color: var(--ik-teal); }
+.ik-gem-shard { color: var(--ik-bubblegum); }
+.ik-gem-core { color: #FFC23A; }
+
+/* =====================================================================
+   HUD — pointer-events none; every element is positioned from the safe area
+   ===================================================================== */
+.ik-hud { z-index: 10; pointer-events: none; }
+.ik-hud [hidden] { display: none !important; }
+
+/* scoreboard: top centre. Three columns (zone | timer | left). The side columns are minmax(0, 1fr), so a group cannot
+   run into the timer or the other side. In a plate under 240 px the zone word shortens to Z. */
+.ik-score { position: absolute; top: calc(var(--sat) + 16px); left: 50%; transform: translateX(-50%); width: 360px; container: ik-score / inline-size; }
+.ik-score-in { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 12px; min-height: 46px; padding: 0 14px; box-sizing: border-box; color: var(--ik-paper); }
+.ik-zone, .ik-left { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+.ik-zone { justify-self: start; }
+.ik-timer { justify-self: center; font-size: 30px; }
+.ik-left { justify-self: end; justify-content: flex-end; }
+.ik-zone-v, .ik-left-n { font-size: 22px; }
+.ik-zs { display: none; }
+@container ik-score (max-width: 310px) { .ik-zl { display: none; } .ik-zs { display: inline; } }
+.ik-pips { position: absolute; top: calc(var(--sat) + 78px); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; }
+.ik-pip { display: block; width: 18px; height: 6px; background: var(--ik-paper); opacity: 0.35; box-shadow: 0 0 0 2px var(--ik-ink); }
+.ik-pip.on { background: var(--ik-teal); opacity: 1; }
+
+/* kill feed: top right, pool of four rows */
+.ik-feed { position: absolute; top: calc(var(--sat) + 16px); right: calc(var(--sr) + 16px); width: min(300px, 42vw); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.ik-kf { position: relative; width: 100%; min-height: 36px; }
+.ik-kf > .pf { display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 0 10px; box-sizing: border-box; }
+.ik-kf-ico .ik-ico { width: 22px; height: 22px; }
+.ik-kf-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.ik-kf-gem { display: inline-flex; align-items: center; gap: 4px; font-size: 18px; color: var(--ik-paper); }
+.ik-kf-gem .ik-ico { width: 14px; height: 14px; }
+.ik-kf.in { animation: ik-slidein 120ms ease-out both; }
+.ik-kf.out { animation: ik-fade 300ms linear forwards; }
+
+/* gems: top left */
+.ik-gems { position: absolute; top: calc(var(--sat) + 16px); left: calc(var(--sl) + 16px); }
+.ik-gems > .pf { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; box-sizing: border-box; }
+.ik-gems .ik-ico { width: 22px; height: 22px; }
+.ik-gem-n { font-size: 22px; }
+.ik-gems.pulse { animation: ik-pulse 0.28s ease-out; }
+
+/* health: bottom left (top, under the gems, on touch) */
+.ik-health { position: absolute; bottom: calc(var(--sb) + 16px); left: calc(var(--sl) + 16px); width: 280px; }
+.ik-health > .pf { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 0 12px; box-sizing: border-box; }
+.ik-hnum { font-size: 30px; min-width: 3ch; text-align: right; }
+.ik-hbar { position: relative; flex: 1 1 auto; height: 12px; background: var(--ik-gunmetal); }
+.ik-hfill { position: absolute; left: 0; top: 0; bottom: 0; right: 0; background: var(--ik-green); transform-origin: 0 50%; transform: scaleX(1); transition: transform 150ms linear; }
+.ik-health.low .ik-hfill { background: var(--ik-red); }
+.ik-health.low::after { animation: ik-edge 0.5s steps(1, end) infinite; }
+
+/* ammo and grenades: bottom right */
+.ik-ammo-wrap { position: absolute; right: calc(var(--sr) + 16px); bottom: calc(var(--sb) + 16px); display: flex; align-items: flex-end; gap: 8px; }
+.ik-gren > .pf { display: flex; gap: 6px; padding: 6px 8px; box-sizing: border-box; }
+.ik-g { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 40px; padding: 4px 4px 0; opacity: 0.6; }
+.ik-g.on { opacity: 1; }
+.ik-g.on::before { content: ''; position: absolute; left: 4px; right: 4px; top: 0; height: 4px; background: var(--ik-teal); }
+.ik-gi { position: relative; display: block; width: 26px; height: 26px; }
+.ik-gi .ik-ico { width: 26px; height: 26px; }
+.ik-cook { display: none; position: absolute; left: -3px; top: -3px; width: 32px; height: 32px; fill: none; stroke: var(--ik-teal); stroke-width: 6; stroke-dasharray: 163.36; stroke-dashoffset: 163.36; transform: rotate(-90deg); }
+.ik-g.cooking .ik-cook { display: block; }
+.ik-g-n { font-size: 18px; }
+.ik-ammo { width: 150px; }
+.ik-ammo > .pf { display: flex; flex-direction: column; justify-content: flex-end; gap: 0; min-height: 62px; padding: 6px 12px 6px; box-sizing: border-box; color: var(--ik-paper); }
+.ik-wname { font-family: Archivo, system-ui, sans-serif; font-stretch: 125%; font-weight: 900; font-size: 13px; text-transform: uppercase; line-height: 1.1; }
+.ik-mrow { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.ik-mag { font-size: 44px; line-height: 0.9; }
+.ik-res { font-size: 18px; }
+.ik-ammo.reloading .ik-mag { opacity: 0.45; }
+
+/* weapon slots: bottom centre */
+.ik-slots { position: absolute; left: 50%; bottom: calc(var(--sb) + 16px); transform: translateX(-50%); display: flex; align-items: flex-end; gap: 6px; }
+.ik-slot { width: 56px; transition: transform 120ms ease-out; }
+.ik-slot.on { transform: translateY(-6px); }
+.ik-slot > .pf { position: relative; display: flex; align-items: center; justify-content: center; height: 34px; color: var(--ik-paper); }
+.ik-slot.on > .pf::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--ik-teal); }
+.ik-slot .ik-ico { width: 26px; height: 26px; }
+.ik-skey { position: absolute; left: 6px; top: 3px; font-size: 13px; }
+
+/* crosshair: four white ticks with ink outline; gap follows spread */
+.ik-xhair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; --gap: 4px; }
+.ik-tick { position: absolute; background: var(--ik-paper); box-shadow: 0 0 0 1px var(--ik-ink); }
+.ik-tick.t-u { width: 2px; height: 6px; left: -1px; top: calc(var(--gap) * -1 - 6px); }
+.ik-tick.t-d { width: 2px; height: 6px; left: -1px; top: var(--gap); }
+.ik-tick.t-l { width: 6px; height: 2px; top: -1px; left: calc(var(--gap) * -1 - 6px); }
+.ik-tick.t-r { width: 6px; height: 2px; top: -1px; left: var(--gap); }
+
+/* hit markers: X variants */
+.ik-hit { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.ik-hit:not(.on) { display: none; }
+.ik-x { position: absolute; left: -11px; top: -2px; width: 22px; height: 4px; background: var(--ik-paper); box-shadow: 0 0 0 1px var(--ik-ink); }
+.ik-x.xa { transform: rotate(45deg); }
+.ik-x.xb { transform: rotate(-45deg); }
+.ik-hit.core .ik-x { background: var(--ik-amber); }
+.ik-hit.kill .ik-x { left: -16px; top: -3px; width: 32px; height: 6px; }
+.ik-hit.kill.on::before { content: ''; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; background: var(--ik-ink); animation: ik-oneframe 0.04s steps(1, end) forwards; }
+.ik-hit.on { animation: ik-hitpop 0.18s ease-out; }
+
+/* damage arcs around the crosshair (120 px radius) */
+.ik-arcs { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.ik-arc { position: absolute; left: -130px; top: -130px; width: 260px; height: 260px; opacity: 0; overflow: visible; }
+.ik-arc.on { animation: ik-arc 0.8s linear forwards; }
+.ik-arc-o { fill: none; stroke: var(--ik-ink); stroke-width: 18; stroke-dasharray: 125.66 628.32; }
+.ik-arc-r { fill: none; stroke: var(--ik-red); stroke-width: 12; stroke-dasharray: 125.66 628.32; }
+
+/* eliminated card: upper centre */
+.ik-elim { position: absolute; top: calc(var(--sat) + 96px); left: 50%; transform: translateX(-50%); width: min(420px, 88vw); text-align: center; }
+.ik-elim > .pf { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 18px 16px; box-sizing: border-box; color: var(--ik-ink); }
+.ik-elim-k { font-size: 15px; }
+.ik-elim-name { font-size: clamp(30px, 4.2vw, 44px); }
+.ik-elim-sil .ik-ico { width: 64px; height: 64px; color: var(--ik-ink); }
+.ik-elim-t { font-size: 22px; }
+.ik-elim-r { font-size: 15px; }
+
+/* flash overlay (Pop Flash); Reduce flash switches to an ink hatch */
+.ik-flash { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: var(--ik-paper); opacity: 0; }
+.ik-flash.hatch { background: repeating-linear-gradient(45deg, var(--ik-ink) 0 3px, transparent 3px 9px); }
+
+/* toast: under the scoreboard */
+.ik-toast { position: absolute; top: calc(var(--sat) + 100px); left: 50%; transform: translateX(var(--toast-x, -50%)); max-width: min(520px, 90vw); }
+.ik-toast > .pf { padding: 8px 16px; font-size: 15px; text-align: center; box-sizing: border-box; }
+.ik-toast.pop { animation: ik-toastin 0.18s ease-out; }
+
+/* =====================================================================
+   Touch layer: Fire, Aim, Reload, Swap (radial), Grenade, Jump, Pause
+   ===================================================================== */
+.ik-touch-ui { z-index: 20; pointer-events: none; }
+.ik-tbtn { position: absolute; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ik-tbtn > .pf { display: flex; align-items: center; justify-content: center; height: calc(100% - 10px); box-sizing: border-box; font-family: Archivo, system-ui, sans-serif; font-stretch: 125%; font-weight: 900; font-size: 15px; text-transform: uppercase; color: var(--text); }
+.ik-tbtn.down { transform: translate(0, 2px) scale(0.985); }
+.ik-tbtn.down > .pf { background: var(--hi); }
+.ik-tb-fire { right: calc(var(--sr) + 12px); bottom: calc(var(--sb) + 12px); width: 92px; height: 92px; }
+.ik-tb-fire > .pf { font-size: 18px; }
+.ik-tb-aim { right: calc(var(--sr) + 116px); bottom: calc(var(--sb) + 12px); width: 72px; height: 72px; }
+.ik-tb-reload { right: calc(var(--sr) + 12px); bottom: calc(var(--sb) + 116px); width: 64px; height: 64px; }
+.ik-tb-gren { right: calc(var(--sr) + 88px); bottom: calc(var(--sb) + 116px); width: 64px; height: 64px; }
+.ik-tb-jump { right: calc(var(--sr) + 164px); bottom: calc(var(--sb) + 116px); width: 64px; height: 64px; }
+.ik-tb-swap { right: calc(var(--sr) + 196px); bottom: calc(var(--sb) + 12px); width: 64px; height: 64px; }
+.ik-tb-pause { position: absolute; right: calc(var(--sr) + 12px); top: calc(var(--sat) + 12px); width: 72px; height: 48px; pointer-events: auto; }
+.ik-tb-pause > .pf { display: flex; align-items: center; justify-content: center; height: calc(100% - 10px); font-size: 15px; }
+.ik-gtog { position: absolute; right: -6px; top: -10px; padding: 2px 6px; background: var(--ik-paper); color: var(--ik-ink); font-family: Archivo, system-ui, sans-serif; font-stretch: 125%; font-weight: 900; font-size: 13px; text-transform: uppercase; pointer-events: auto; }
+.ik-radial { z-index: 30; pointer-events: none; }
+.ik-ri {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  background: var(--ik-ink);
+  color: var(--ik-paper);
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+}
+.ik-ri .ik-ico { width: 26px; height: 26px; }
+.ik-ri-l { font-size: 13px; line-height: 1; }
+.ik-ri.off { opacity: 0.4; }
+.ik-ri.hot { background: var(--ik-teal); color: var(--ik-ink); }
+
+/* =====================================================================
+   Animation
+   ===================================================================== */
+.ik-s-title .ik-tmenu, .ik-s-title .ik-logo { animation: ik-wipein 0.32s ease-out; }
+.ik-wipe { position: fixed; z-index: 80; pointer-events: auto; overflow: hidden; background: transparent; }
+.ik-wipe-p { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--ik-ink); transform: translateX(-105%) skewX(-12deg); }
+.ik-wipe.go .ik-wipe-p { animation: ik-wipe 0.7s linear both; animation-duration: var(--wipe-dur, 0.7s); }
+.ik-wipe-t { font-size: 30px; }
+.ik-wipe-bar { width: min(340px, 70vw); height: 12px; background: var(--ik-well); }
+.ik-wipe-fill { width: 100%; height: 100%; background: var(--ik-teal); transform-origin: 0 50%; transform: scaleX(0); }
+
+@keyframes ik-slidein { from { transform: translateX(44px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes ik-fade { from { opacity: 1; } to { opacity: 0; } }
+@keyframes ik-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes ik-edge { 0% { background: var(--ik-red); } 50% { background: var(--ik-ink); } }
+@keyframes ik-oneframe { from { opacity: 1; } to { opacity: 0; } }
+@keyframes ik-hitpop { from { transform: scale(1.35); } to { transform: scale(1); } }
+@keyframes ik-arc { 0% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ik-toastin { from { opacity: 0; transform: translate(var(--toast-x, -50%), -6px); } to { opacity: 1; transform: translate(var(--toast-x, -50%), 0); } }
+@keyframes ik-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+@keyframes ik-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes ik-wipein { from { transform: translateX(-40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes ik-wipe {
+  0% { transform: translateX(-105%) skewX(-12deg); }
+  45%, 55% { transform: translateX(0) skewX(0); }
+  100% { transform: translateX(105%) skewX(-12deg); }
+}
+
+/* =====================================================================
+   Responsive
+   ===================================================================== */
+@media (orientation: portrait) {
+  .ik-two, .ik-bgrid, .ik-res-grid, .ik-garage { grid-template-columns: minmax(0, 1fr); }
+  .ik-bgrid { grid-template-columns: minmax(0, 1fr); }
+  .ik-ucard-in { min-height: 0; }
+  .ik-bbar > .ik-bsec { flex: 1 1 0; }
+  .ik-bbar > .ik-bpri { flex: 1 1 100%; }
+  .ik-tcol { left: calc(var(--sl) + 16px); right: calc(var(--sr) + 16px); width: auto; top: calc(var(--sat) + 14px); bottom: calc(var(--sb) + 14px); }
+  .ik-logo { width: min(200px, 52vw); }
+  .ik-tmenu { margin-top: auto; padding: 0 2px 0 0; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .ik-wrap { gap: 10px; padding-top: calc(var(--sat) + 10px); padding-bottom: calc(var(--sb) + 10px); }
+  .ik-panel-in { padding: 14px 18px; gap: 10px; }
+  .ik-h { font-size: 30px; }
+  .ik-tcol { top: calc(var(--sat) + 10px); bottom: calc(var(--sb) + 10px); gap: 10px; }
+  .ik-tmenu { gap: 6px; }
+  .ik-logo { width: 200px; }
+  .ik-ucard-in { min-height: 200px; }
+  .ik-btn { min-height: 48px; }
+}
+@media (max-width: 380px) {
+  .ik-node { width: 60px; }
+  .ik-wplate { width: 100px; }
+}
+
+/* touch devices (tablets and up): health moves under the gems; the feed and slots step aside */
+.ik-touch .ik-health { top: calc(var(--sat) + 72px); bottom: auto; }
+.ik-touch .ik-feed { top: calc(var(--sat) + 72px); }
+.ik-touch .ik-ammo-wrap { bottom: calc(var(--sb) + 200px); }
+.ik-touch .ik-slot { width: 44px; }
+.ik-touch .ik-slot > .pf { height: 28px; }
+.ik-touch .ik-slot .ik-ico { width: 22px; height: 22px; }
+.ik-touch .ik-slots { gap: 4px; }
+.ik-touch.ik-landscape .ik-slots { left: 30%; }
+.ik-touch .ik-btn, .ik-touch button { min-height: 48px; }
+@media (min-width: 561px) {
+  .ik-touch.ik-portrait .ik-slots { left: auto; right: calc(var(--sr) + 16px); bottom: calc(var(--sb) + 280px); transform: none; flex-direction: column; align-items: flex-end; }
+  .ik-touch.ik-portrait .ik-ammo-wrap { bottom: calc(var(--sb) + 200px); }
+  .ik-touch.ik-portrait .ik-health { width: min(280px, 60vw); }
+}
+
+/* touch labels: the 64 px buttons (faces 58 px) keep their words whole at 13 px, normal width; Fire keeps its size. */
+.ik-touch .ik-tbtn > .pf { font-size: 13px; font-variation-settings: 'wdth' 75, 'wght' 900; letter-spacing: 0; }
+.ik-touch .ik-tb-fire > .pf { font-size: 18px; font-variation-settings: 'wdth' 125, 'wght' 900; }
+.ik-touch .ik-tb-pause > .pf { font-size: 13px; font-variation-settings: 'wdth' 75, 'wght' 900; }
+
+/* phones upright (560 px wide or less): gems, and the pause key on touch, share the top row; the scoreboard spans the row
+   under them; health sits under the gems on the left; the kill feed sits under the scoreboard on the right; the slots form
+   the right-edge column and the ammo box stands above the action buttons. No two plates share a cell. */
+@media (max-width: 560px) and (orientation: portrait) {
+  .ik-hud .ik-gems { top: calc(var(--sat) + 12px); }
+  .ik-hud .ik-score { top: calc(var(--sat) + 66px); left: calc(var(--sl) + 16px); right: calc(var(--sr) + 16px); width: auto; transform: none; }
+  .ik-hud .ik-score-in { min-height: 40px; padding: 0 10px; column-gap: 8px; }
+  .ik-hud .ik-timer { font-size: 26px; }
+  .ik-hud .ik-zone-v, .ik-hud .ik-left-n { font-size: 18px; }
+  .ik-hud .ik-cap { font-size: 13px; letter-spacing: 0; }
+  .ik-hud .ik-pips { top: calc(var(--sat) + 120px); }
+  .ik-hud .ik-health { top: calc(var(--sat) + 132px); bottom: auto; left: calc(var(--sl) + 16px); width: min(234px, 60vw); }
+  .ik-hud .ik-feed { top: calc(var(--sat) + 180px); right: calc(var(--sr) + 16px); }
+  .ik-hud .ik-ammo-wrap { right: calc(var(--sr) + 16px); bottom: calc(var(--sb) + 200px); }
+  .ik-hud .ik-slots { left: auto; right: calc(var(--sr) + 16px); bottom: calc(var(--sb) + 280px); transform: none; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .ik-hud .ik-slot { width: 44px; }
+  .ik-hud .ik-slot > .pf { height: 28px; }
+  .ik-hud .ik-slot .ik-ico { width: 22px; height: 22px; }
+  .ik-hud .ik-elim { top: calc(var(--sat) + 180px); }
+  .ik-hud .ik-elim-sil .ik-ico { width: 48px; height: 48px; }
+  .ik-hud .ik-toast { left: calc(var(--sl) + 16px); top: calc(var(--sat) + 184px); max-width: 180px; --toast-x: 0px; }
+  .ik-hud:has(.ik-elim:not([hidden])) .ik-feed { visibility: hidden; }
+}
+
+/* short landscape screens (phones sideways): gems top left, scoreboard top centre, kill feed top right, slots along the
+   bottom. On touch, health sits under the gems and the ammo box clears the action buttons; the feed keeps two rows there. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .ik-hud .ik-gems { top: calc(var(--sat) + 12px); }
+  .ik-hud .ik-gems > .pf { min-height: 34px; }
+  .ik-hud .ik-score { top: calc(var(--sat) + 12px); width: min(300px, 34vw); }
+  .ik-hud .ik-score-in { min-height: 40px; padding: 0 9px; column-gap: 8px; }
+  .ik-hud .ik-timer { font-size: 22px; }
+  .ik-hud .ik-zone-v, .ik-hud .ik-left-n { font-size: 17px; }
+  .ik-hud .ik-pips { top: calc(var(--sat) + 66px); }
+  .ik-hud .ik-feed { top: calc(var(--sat) + 66px); width: min(240px, 30vw); }
+  .ik-hud .ik-kf { min-height: 0; }
+  .ik-hud .ik-kf > .pf { min-height: 18px; }
+  .ik-hud .ik-kf-name { font-size: 14px; }
+  .ik-hud .ik-health { width: min(240px, 26vw); }
+  .ik-hud .ik-slots { gap: 4px; }
+  .ik-hud .ik-slot { width: 44px; }
+  .ik-hud .ik-slot > .pf { height: 28px; }
+  .ik-hud .ik-slot .ik-ico { width: 22px; height: 22px; }
+  .ik-hud .ik-elim { top: calc(var(--sat) + 96px); width: min(340px, 40vw); }
+  .ik-hud .ik-elim-sil .ik-ico { width: 40px; height: 40px; }
+  .ik-hud .ik-toast { max-width: min(330px, 40vw); }
+  .ik-touch.ik-landscape .ik-ammo-wrap { bottom: calc(var(--sb) + 186px); }
+  .ik-touch.ik-landscape .ik-kf:nth-child(n+3) { display: none; }
+  .ik-hud:has(.ik-elim:not([hidden])) .ik-feed { visibility: hidden; }
+}
+
+/* The corner splat mark reads as a clipped glitch at plate edges, so it stays hidden. */
+.ik-splat { display: none !important; }
+
+/* Keep the captions of the menus as they were on phones. */
+@media (max-width: 560px) {
+  .ik-cap { font-size: 10px; letter-spacing: .04em; }
+}
