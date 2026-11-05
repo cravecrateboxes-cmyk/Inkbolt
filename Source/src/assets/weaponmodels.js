@@ -268,10 +268,11 @@
 
   // ------------------------------------------------------------ geometry cache
   var WEAPON_IDS = ['pip', 'handcannon', 'twintap', 'buzz', 'whisk', 'hornet', 'rivet', 'triplet',
-    'longtom', 'brick', 'needle', 'cancannon', 'katana', 'fireaxe'];
+    'longtom', 'brick', 'needle', 'cancannon', 'katana', 'fireaxe', 'scrapper'];
   var WALIAS = { 'hand cannon': 'handcannon', 'twin tap': 'twintap', 'long tom': 'longtom', 'can cannon': 'cancannon', 'fire axe': 'fireaxe' };
   var CLS = { pip: 'pistol', handcannon: 'pistol', twintap: 'pistol', buzz: 'smg', whisk: 'smg', hornet: 'smg', rivet: 'rifle',
-    triplet: 'rifle', longtom: 'rifle', brick: 'rifle', needle: 'sniper', cancannon: 'rocket', katana: 'melee', fireaxe: 'melee' };
+    triplet: 'rifle', longtom: 'rifle', brick: 'rifle', needle: 'sniper', cancannon: 'rocket', katana: 'melee', fireaxe: 'melee',
+    scrapper: 'shotgun' };
 
   function normWeapon(id) {
     var s = String(id || '').toLowerCase().trim();
@@ -297,10 +298,73 @@
 
   function v3(a) { var t = root.THREE; return new t.Vector3(a[0], a[1], a[2]); }
 
+  // ------------------------------------------------------------ Blender GLB path
+  // fps-weapons.glb: WPN_<ID> root, WPN_<ID>_Body + moving parts, sockets MUZZLE/EJECT/MAG/SCOPE/HAND_L/HAND_R,
+  // actions <ID>_Idle/Draw/Fire/Reload. Returns null when the family is not loaded.
+  function G() { return NS.assets.glb && NS.assets.glb.family('weapons'); }
+
+  function fromGLB(key) {
+    var F = G();
+    if (!F) return null;
+    var T = root.THREE, up = key.toUpperCase();
+    var g = F.clone('WPN_' + up);
+    if (!g) return null;
+    var sock = {}, partsBy = {};
+    g.traverse(function (o) {
+      var u = o.userData || {};
+      if (u.socket) sock[u.socket] = o;
+      if (u.part) partsBy[u.part] = o;
+    });
+    var clips = {};
+    ['Idle', 'Draw', 'Fire', 'Reload'].forEach(function (c) {
+      var cl = F.clip(up + '_' + c);
+      if (cl) clips[c] = cl;
+    });
+    var ud = {
+      id: key, cls: CLS[key] || 'pistol', source: 'glb',
+      muzzle: sock.MUZZLE || null, eject: sock.EJECT || null,
+      foreGrip: sock.HAND_L ? sock.HAND_L.position.clone() : new T.Vector3(0, -0.04, 0.2),
+      handL: sock.HAND_L || null,
+      length: sock.MUZZLE ? sock.MUZZLE.position.z : 0.4,
+      mag: partsBy.Mag || new T.Group(),
+      parts: partsBy, clips: clips,
+      mixer: (Object.keys(clips).length && T.AnimationMixer) ? new T.AnimationMixer(g) : null
+    };
+    if (sock.SCOPE) ud.scope = sock.SCOPE;
+    g.userData = ud;
+    g.traverse(function (o) { if (o.isMesh) o.frustumCulled = false; });
+    return g;
+  }
+
+  // First-person work gloves from the GLB: right glove on the grip (fist for melee),
+  // left glove on the weapon's HAND_L socket for two-handed classes.
+  function gloves(gun) {
+    var F = G();
+    if (!F || !gun || !gun.userData) return null;
+    var cls = gun.userData.cls, out = [];
+    var r = F.clone(cls === 'melee' ? 'ARMS_FistR' : 'ARMS_GloveR');
+    if (r) out.push(r);
+    if (cls !== 'pistol' && cls !== 'melee' && gun.userData.handL) {
+      var l = F.clone('ARMS_GloveL');
+      if (l) { l.position.copy(gun.userData.handL.position); out.push(l); }
+    }
+    out.forEach(function (o) { o.traverse(function (m) { if (m.isMesh) m.frustumCulled = false; }); });
+    return out;
+  }
+
+  function vcPart(nodeName) {
+    var F = G();
+    if (!F) return null;
+    try { return F.vcGeometry(nodeName); } catch (e) { return null; }
+  }
+
   function build(id) {
     var T = root.THREE;
     var key = normWeapon(id);
     if (key === 'arms') return arms();
+    var fromG = null;
+    try { fromG = fromGLB(key); } catch (e) { if (root.console) console.warn('weaponmodels: GLB ' + key + ' failed', e); }
+    if (fromG) return fromG;
     if (!SPEC[key]) {
       if (typeof console !== 'undefined') console.warn('weaponmodels.build: unknown weapon "' + id + '", using pip');
       key = 'pip';
@@ -372,6 +436,8 @@
   // ------------------------------------------------------------ throwables and projectiles
   function throwable(id) {
     var key = String(id || '').toLowerCase();
+    var vg = vcPart(key === 'flash' || key === 'popflash' ? 'THR_FLASH_Body' : 'THR_FRAG_Body');
+    if (vg) return vg;
     var b = newB();
     if (key === 'flash' || key === 'popflash') {
       b.addCyl(0, 0, 0, 0.045, 0.045, 0.12, 10, C.paper);
@@ -387,6 +453,8 @@
 
   function projectile(id) {
     var key = String(id || '').toLowerCase();
+    var vg = vcPart(key === 'rocket' ? 'PRJ_ROCKET_Body' : key === 'jar' ? 'PRJ_JAR_Body' : 'PRJ_BOLT_Body');
+    if (vg) return vg;
     var b = newB();
     if (key === 'rocket') {
       ax(b, 'z', [0, 0, 0], 0.05, 0.05, 0.30, 8, C.gun);
@@ -462,6 +530,7 @@
     IDS: WEAPON_IDS.slice(),
     build: build,
     arms: arms,
+    gloves: gloves,
     throwable: throwable,
     projectile: projectile,
     gem: gem,

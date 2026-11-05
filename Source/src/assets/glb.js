@@ -141,6 +141,48 @@
     return g;
   };
 
+  // Palette RGB lookup (for baking a GLB part into plain vertex colours).
+  Fam.prototype._palette = function () {
+    if (this._pal !== undefined) return this._pal;
+    this._pal = null;
+    var img = this.texture && this.texture.image;
+    if (!img || !root.document) return null;
+    try {
+      var c = root.document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      var ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      this._pal = { w: img.width, h: img.height, data: ctx.getImageData(0, 0, img.width, img.height).data };
+    } catch (e) { this._pal = null; }
+    return this._pal;
+  };
+
+  // Geometry with the palette cell and AO baked into RGB vertex colours (hull -> Ink),
+  // for code paths that draw with the shared vertex-colour toon material.
+  Fam.prototype.vcGeometry = function (node) {
+    var T = root.THREE;
+    var g = this.geometry(node);
+    var pal = this._palette();
+    if (!g || !pal || !g.attributes.uv) return null;
+    var out = g.clone();
+    var uv = g.attributes.uv, col = g.attributes.color, n = uv.count;
+    var rgb = new Float32Array(n * 3);
+    for (var i = 0; i < n; i++) {
+      // glTF UVs: v = 0 at the top row of the image (flipY false)
+      var x = Math.min(pal.w - 1, Math.max(0, Math.floor(uv.getX(i) * pal.w)));
+      var y = Math.min(pal.h - 1, Math.max(0, Math.floor(uv.getY(i) * pal.h)));
+      var o = (y * pal.w + x) * 4;
+      var a = col ? col.getX(i) : 1, lit = col && col.itemSize === 4 ? col.getW(i) : 1;
+      var k = lit > 0.5 ? a : 1;
+      rgb[i * 3] = pal.data[o] / 255 * k;
+      rgb[i * 3 + 1] = pal.data[o + 1] / 255 * k;
+      rgb[i * 3 + 2] = pal.data[o + 2] / 255 * k;
+    }
+    out.setAttribute('color', new T.BufferAttribute(rgb, 3));
+    out.deleteAttribute('uv');
+    return out;
+  };
+
   // A fresh Object3D subtree using float geometry and the palette material.
   Fam.prototype.clone = function (rootName) {
     var T = root.THREE, self = this;

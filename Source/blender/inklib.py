@@ -504,12 +504,20 @@ class Part:
         self.hbm = bmesh.new()
         self.hull_t = fam.hull if hull is None else hull
         self.extras = {}
+        self.pre = None      # optional matrix applied to everything added (see frame())
+
+    def frame(self, M=None):
+        """Place following primitives in a sub-frame (e.g. a blade swept off-axis); None resets."""
+        self.pre = M
+        return self
 
     # -- low level
     def add(self, prim, M=None, hull=True, sym=False, proxy=None):
         """hull=True uses the cheap proxy (unbevelled / simplified) when given;
         hull='full' hulls the exact primitive; hull=False adds no outline."""
         hsrc = prim if (hull == 'full' or proxy is None) else proxy
+        if self.pre is not None:
+            M = self.pre @ (M if M is not None else Matrix.Identity(4))
         bm_append(self.bm, prim, M)
         if hull:
             bm_append(self.hbm, hsrc, M)
@@ -526,6 +534,8 @@ class Part:
 
     def hull_only(self, prim, M=None, sym=False):
         """Outline geometry with no body (e.g. a solid core behind a coil spring)."""
+        if self.pre is not None:
+            M = self.pre @ (M if M is not None else Matrix.Identity(4))
         bm_append(self.hbm, prim, M)
         if sym:
             bm_append(self.hbm, prim, Matrix.Diagonal(Vector((-1, 1, 1, 1))) @ (M if M is not None else Matrix.Identity(4)))
@@ -931,6 +941,9 @@ def bake_actions(asset):
             ad = o.animation_data
             tr = ad.nla_tracks.new()
             tr.name = aname
+            # muted so the scene's current frame never bakes an action pose into the
+            # exported rest transforms; the exporter still writes every track's action
+            tr.mute = True
             st = tr.strips.new(aname, 0, act)
             try:
                 st.action_slot = ad.action_slot
