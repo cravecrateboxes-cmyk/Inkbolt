@@ -961,6 +961,7 @@
       var ud = b.userData;
       b.position.y = (ud.baseY || 0) + Math.sin(t * 1.4 + ud.bob) * (ud.type === 'drone' ? 0.15 : 0.02);
       b.rotation.z = Math.sin(t * 0.9 + ud.bob) * 0.015;
+      if (ud.mixer) ud.mixer.update(dt || 0);   // GLB robots play their Idle action
     }
     // slow first-person sway
     var cam = this.camera;

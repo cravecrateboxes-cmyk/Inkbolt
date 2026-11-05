@@ -286,6 +286,68 @@
 
   var cache = Object.create(null);
 
+  // ------------------------------------------------------------ Blender GLB path
+  // fps-bots.glb: root node BOT_<ID>, part nodes BOT_<ID>_<Part>[_n] (instances share a mesh,
+  // extras.role), sockets BOT_<ID>_CORE / _GUN / _LAMP, actions <ID>_Idle/Walk/Windup/Attack/Hit/Death.
+  var GLB_ID = { crawler: 'CRAWLER', gunner: 'GUNNER', bomber: 'BOMBER', tosser: 'TOSSER',
+    shieldbot: 'SHIELDBOT', drone: 'DRONE', bruiser: 'BRUISER', hive: 'HIVE' };
+  var CLIPS = ['Idle', 'Walk', 'Windup', 'Attack', 'Hit', 'Death'];
+  var LOOP = { Idle: true, Walk: true };
+
+  function fromGLB(key) {
+    var G = NS.assets.glb && NS.assets.glb.family('bots');
+    if (!G) return null;
+    var T = root.THREE;
+    var up = GLB_ID[key];
+    var rootNode = G.node('BOT_' + up);
+    if (!rootNode) return null;
+    var byPart = Object.create(null), order = [], sockets = {}, nodes = Object.create(null);
+    rootNode.children.forEach(function (n) {
+      var ud = n.userData || {};
+      if (ud.socket) { sockets[ud.socket] = n.position.toArray(); return; }
+      if (!ud.part) return;
+      if (!byPart[ud.part]) { byPart[ud.part] = { name: ud.part, role: ud.role || 'body', nodes: [] }; order.push(ud.part); }
+      byPart[ud.part].nodes.push(n);
+      nodes[n.name] = n;
+    });
+    var parts = order.map(function (pn) {
+      var p = byPart[pn];
+      p.nodes.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+      var slots = p.nodes.map(function (n) {
+        var e = new T.Euler().setFromQuaternion(n.quaternion, 'YXZ');
+        return { pos: n.position.toArray(), yaw: 0, rest: [e.x, e.y, e.z], node: n.name,
+          quat: n.quaternion.toArray() };
+      });
+      return {
+        name: p.name, role: p.role, geometry: G.geometry(p.nodes[0]), pivot: [0, 0, 0],
+        pos: slots[0].pos.slice(), count: slots.length, slots: slots, rest: 0
+      };
+    });
+    var anim = { clips: Object.create(null) };
+    CLIPS.forEach(function (c) {
+      var clip = G.clip(up + '_' + c);
+      if (!clip) return;
+      var s = NS.assets.glb.sampleClip(clip, nodes, 30);
+      s.loop = !!LOOP[c];
+      anim.clips[c] = s;
+    });
+    // corpse pose: the last frame of Death, per node
+    var death = anim.clips.Death, deathPose = Object.create(null);
+    if (death) {
+      Object.keys(death.data).forEach(function (nn) {
+        var a = death.data[nn], f = (death.frames - 1) * 7;
+        deathPose[nn] = new T.Matrix4().compose(new T.Vector3(a[f], a[f + 1], a[f + 2]),
+          new T.Quaternion(a[f + 3], a[f + 4], a[f + 5], a[f + 6]), new T.Vector3(1, 1, 1));
+      });
+    }
+    var m = measure(parts);
+    return {
+      id: key, name: NAMES[key], parts: parts, radius: m.radius, height: m.height,
+      coreY: sockets.CORE ? sockets.CORE[1] : undefined, hover: key === 'drone' ? 3.0 : 0,
+      material: G.material, anim: anim, deathPose: deathPose, sockets: sockets, source: 'glb'
+    };
+  }
+
   function build(id) {
     var key = normId(id);
     if (!BUILDERS[key]) {
@@ -293,6 +355,9 @@
       key = 'crawler';
     }
     if (cache[key]) return cache[key];
+    var g = null;
+    try { g = fromGLB(key); } catch (e) { if (root.console) console.warn('bots: GLB ' + key + ' failed', e); g = null; }
+    if (g) { cache[key] = g; return g; }
     var spec = BUILDERS[key]();
     var parts = finishParts(spec.parts);
     var m = measure(parts);
@@ -309,8 +374,24 @@
   }
 
   // Ready-made Group: one Mesh per slot, using the shared toon material.
-  function group(id) {
+  function group(id, clipName) {
     var T = root.THREE, info = build(id), mat = NS.assets.toon.worldMaterial();
+    if (info.source === 'glb') {
+      var G = NS.assets.glb.family('bots');
+      var gg = G.clone('BOT_' + GLB_ID[info.id]);
+      if (gg) {
+        gg.position.set(0, 0, 0);
+        var clip = G.clip(GLB_ID[info.id] + '_' + (clipName || 'Idle'));
+        if (clip && T.AnimationMixer) {
+          var mixer = new T.AnimationMixer(gg);
+          var act = mixer.clipAction(clip);
+          act.play();
+          gg.userData.mixer = mixer;
+          gg.userData.action = act;
+        }
+        return gg;
+      }
+    }
     var g = new T.Group();
     g.name = 'BOT_' + info.id.toUpperCase();
     info.parts.forEach(function (p) {
