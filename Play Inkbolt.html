@@ -8856,10 +8856,18 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     return 1 - d / r;
   }
 
+  // Brief 6: after 3 failed attempts on one level, robot damage drops 10% for
+  // that level only. Returns the multiplier applied to robot damage.
+  function robotDamageScale(failedAttempts) {
+    var n = Number(failedAttempts) || 0;
+    return n >= 3 ? 0.9 : 1;
+  }
+
   var api = {
     FALLOFF: FALLOFF,
     CORE_MUL: CORE_MUL,
     SELF_CAP: SELF_CAP,
+    robotDamageScale: robotDamageScale,
     falloffMul: falloffMul,
     coreMul: coreMul,
     hitZone: hitZone,
@@ -8977,17 +8985,27 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
   // then replay at 50%. Used by results and by the tuning tests.
   function levelPayout(mix, level, upg, opts) {
     opts = opts || {};
-    var total = 0;
+    var robots = 0;
     if (mix) {
       for (var id in mix) {
         if (!Object.prototype.hasOwnProperty.call(mix, id)) continue;
-        total += robotValue(id, level, upg) * (Number(mix[id]) || 0);
+        robots += robotValue(id, level, upg) * (Number(mix[id]) || 0);
       }
     }
-    total += clearBonus(level);
-    if (opts.noDeath) total += noDeathBonus(total);
+    // Brief 5.10: the no-death bonus is 25% of the gems earned from robots,
+    // not of the clear bonus.
+    var total = robots + clearBonus(level);
+    if (opts.noDeath) total += noDeathBonus(robots);
     if (opts.replay) total = replayMul(total);
     return total;
+  }
+
+  // Replays pay 50% per drop. Returns the whole gems to bank for a drop of `n`
+  // and the fraction to carry forward, so a level's total is exact.
+  function replayPay(carry, n) {
+    var sum = (Number(carry) || 0) + (Number(n) || 0) * 0.5;
+    var pay = Math.floor(sum + 1e-9);
+    return { pay: pay, carry: Math.max(0, sum - pay) };
   }
 
   var api = {
@@ -9001,6 +9019,7 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     clearBonus: clearBonus,
     noDeathBonus: noDeathBonus,
     replayMul: replayMul,
+    replayPay: replayPay,
     levelPayout: levelPayout
   };
 
@@ -9472,6 +9491,16 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     s.stats.deaths = Math.max(0, intOr(s.stats.deaths, 0));
     s.stats.time = Math.max(0, intOr(s.stats.time, 0));
     s.stats.coreHits = Math.max(0, intOr(s.stats.coreHits, 0));
+    // Failed attempts per level (brief 6: robot damage eases after 3 fails).
+    var fails = {};
+    if (s.fails && typeof s.fails === 'object') {
+      for (var fk in s.fails) {
+        if (!Object.prototype.hasOwnProperty.call(s.fails, fk)) continue;
+        var fv = Math.max(0, intOr(s.fails[fk], 0));
+        if (fv > 0) fails[fk] = fv;
+      }
+    }
+    s.fails = fails;
     s.seed = (intOr(s.seed, 0) || randomSeed()) >>> 0;
     s.saved = intOr(s.saved, Date.now());
     return s;
@@ -16412,6 +16441,12 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     if (res === false || res === null || res === undefined) return false;
     return !!(res.grounded || res.onGround);
   }
+  var RECOIL_RECOVER_DPS = 12;
+  function moveToward(v, target, step) {
+    if (v > target) return Math.max(target, v - step);
+    if (v < target) return Math.min(target, v + step);
+    return v;
+  }
   function wrapAngle(a) {
     while (a > Math.PI) a -= Math.PI * 2;
     while (a < -Math.PI) a += Math.PI * 2;
@@ -16819,12 +16854,11 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     this._roll += (rollTarget - this._roll) * Math.min(1, dt * 9);
     if (Math.abs(this._roll) < 0.00004) this._roll = 0;
 
-    // recoil punch returns over about 0.18 s
-    var rec = Math.exp(-dt * 16);
-    this._recoilPitch *= rec;
-    this._recoilYaw *= rec;
-    if (Math.abs(this._recoilPitch) < 0.002) this._recoilPitch = 0;
-    if (Math.abs(this._recoilYaw) < 0.002) this._recoilYaw = 0;
+    // Recoil is a real aim offset that recovers linearly at 12 deg/s (brief 5.2),
+    // so sustained fire lifts the view and a single shot settles in a beat.
+    var step = RECOIL_RECOVER_DPS * dt;
+    this._recoilPitch = moveToward(this._recoilPitch, 0, step);
+    this._recoilYaw = moveToward(this._recoilYaw, 0, step);
 
     // keep yaw bounded for camera/HUD precision (it stays continuous visually)
     this.yaw = wrapAngle(this.yaw);
@@ -20932,7 +20966,13 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     dt = clamp(dt || 0, 0, 0.1);
     this._now += dt;
     this._sinceShot += dt;
-    if (this._sinceShot >= 0.4 && this._burstShots > 0) this._burstShots = 0;
+    // The climb pattern restarts only once the view kick has recovered (or
+    // after a long pause), so a quick re-tap keeps the burst's climb.
+    if (this._burstShots > 0 && this._sinceShot >= 0.4) {
+      var pl = this.game && this.game.player;
+      var kick = pl ? Math.max(Math.abs(pl._recoilPitch || 0), Math.abs(pl._recoilYaw || 0)) : 0;
+      if (kick < 0.05 || this._sinceShot >= 1.5) this._burstShots = 0;
+    }
     if (this._cooldown > 0) this._cooldown = Math.max(0, this._cooldown - dt);
     if (this._cycleT > 0) this._cycleT = Math.max(0, this._cycleT - dt);
     if (this._comboT > 0) this._comboT = Math.max(0, this._comboT - dt);
@@ -21516,6 +21556,8 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
       slot: -1,
       homeX: x, homeZ: z,
       tokenWait: 0,
+      cover: null, coverT: 0, coverHold: 0,
+      flankSide: 0,
       magnetImmune: false
     };
     bot.facing = bot.yaw;
@@ -21611,7 +21653,9 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     var dz = p.pos.z - bot.pos.z;
     var dist = len2(dx, dz);
     if (dist > 25) return false;
-    if (dist > 0.75) {
+    // Within 6 m a robot notices you whatever way it faces (footsteps, the
+    // shots themselves), so flankers beside the player still engage.
+    if (dist > 0.75 && dist > 6) {
       var fx = Math.sin(bot.yaw), fz = Math.cos(bot.yaw);
       var dot = (dx / dist) * fx + (dz / dist) * fz;
       if (dot < 0.5) return false; // 120 degree cone
@@ -21899,7 +21943,7 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     this.level = Math.max(1, game.levelIndex || this.level);
     this.tokenMax = 3 + Math.floor(this.level / 5);
     this.hpMul = this.level <= 40 ? 1 + 0.06 * (this.level - 1) : 3.34 + 0.03 * (this.level - 40);
-    this.dmgMul = Math.min(3, 1 + 0.04 * (this.level - 1));
+    this.dmgMul = Math.min(3, 1 + 0.04 * (this.level - 1)) * (game.robotDamageScale || 1);
 
     this._readNoise();
 
@@ -22146,7 +22190,10 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     var keep = data.keepDist;
     var moveX = 0, moveZ = 0;
     var strafing = false;
-    if (keep) {
+    var cover = keep ? this._coverMove(bot, dt, keep, p) : 0;
+    if (cover === 1) {
+      moveX = _coverDir.x; moveZ = _coverDir.z;
+    } else if (keep && cover === 0) {
       bot.strafeT -= dt;
       if (bot.strafeT <= 0) {
         bot.strafeT = 1.0 + this._rand() * 1.2;
@@ -22164,8 +22211,12 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
         strafing = true;
         if (!bot.canSee) { this._flow(bot, _v4); moveX = _v4.x; moveZ = _v4.z; }
       }
-    } else {
-      if (bot.canSee && distP < 18) { moveX = nx; moveZ = nz; }
+    } else if (!keep) {
+      if (bot.canSee && distP < 9 && !bot.token && this._tokenCount() >= this.tokenMax) {
+        // The attack slots are full: flank instead of piling onto the front.
+        var fd = this._flankDirection(bot, p);
+        moveX = fd.x; moveZ = fd.z;
+      } else if (bot.canSee && distP < 18) { moveX = nx; moveZ = nz; }
       else { this._flow(bot, _v4); moveX = _v4.x; moveZ = _v4.z; }
     }
 
@@ -22193,6 +22244,69 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     if (!this._canStartAttack(bot, distP)) return;
     if (!this._acquireToken(bot)) return;
     this._beginWindup(bot, distP);
+  };
+
+  // Ranged robots (Gunner, Tosser, Drone) take cover when they are spotted and
+  // cannot attack yet, hold there, and step out again when they can fire.
+  // Returns 0 = no cover behaviour, 1 = moving to cover, 2 = holding cover.
+  var _coverDir = { x: 0, z: 0 };
+  var _hideEye = new THREE.Vector3(), _hideDir = new THREE.Vector3();
+  // Eye-height ray from the player to a candidate cell (chest height), the same
+  // kind of test robots use to see the player, so "cover" really breaks sight.
+  AI.prototype._hiddenTest = function (px, pz) {
+    var world = this.game.world;
+    return function (x, z) {
+      if (!world || typeof world.raycast !== 'function') return true;
+      _hideEye.set(px, 1.55, pz);
+      _hideDir.set(x - px, 1.1 - 1.55, z - pz);
+      var len = _hideDir.length();
+      if (len < 0.01) return false;
+      _hideDir.multiplyScalar(1 / len);
+      return !!world.raycast(_hideEye, _hideDir, len - 0.25);
+    };
+  };
+
+  AI.prototype._coverMove = function (bot, dt, keep, p) {
+    var z = this.game.zones;
+    var needCover = bot.canSee && (bot.cool > 0 || (this._tokenCount() >= this.tokenMax && !bot.token));
+    if (needCover) {
+      bot.coverHold = 0;
+      if (!bot.cover || bot.coverT <= 0) {
+        bot.coverT = 0.7;
+        bot.cover = (z && z.findCover)
+          ? z.findCover(bot.pos.x, bot.pos.z, p.pos.x, p.pos.z, keep[0] - 1.5, keep[1] + 2, 6, this._hiddenTest(p.pos.x, p.pos.z))
+          : null;
+      }
+      bot.coverT -= dt;
+      if (!bot.cover) return 0;
+      var dx = bot.cover.x - bot.pos.x, dz = bot.cover.z - bot.pos.z;
+      var d = len2(dx, dz);
+      if (d > 0.45) { _coverDir.x = dx / d; _coverDir.z = dz / d; return 1; }
+      return 2;
+    }
+    if (!bot.cover) return 0;
+    if (bot.canSee) { bot.cover = null; return 0; }     // can fire now: leave cover
+    bot.coverHold = (bot.coverHold || 0) + dt;          // hidden: hold, then peek
+    if (bot.coverHold > 2.4) { bot.cover = null; bot.coverHold = 0; return 0; }
+    return 2;
+  };
+
+  // Chasers without an attack token circle the player on their assigned flank
+  // (about 90 degrees off the player's facing) instead of crowding the front.
+  var _flankDir = { x: 0, z: 0 };
+  AI.prototype._flankDirection = function (bot, p) {
+    if (!bot.flankSide) bot.flankSide = (bot.uid % 2) ? 1 : -1;
+    var yaw = p.yaw || 0;
+    var fwd = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
+    var jitter = ((bot.uid % 7) - 3) * 0.12;
+    var a = fwd + bot.flankSide * (Math.PI / 2 + jitter);
+    var tx = p.pos.x + Math.cos(a) * 4.6;
+    var tz = p.pos.z + Math.sin(a) * 4.6;
+    var dx = tx - bot.pos.x, dz = tz - bot.pos.z;
+    var d = len2(dx, dz);
+    if (d < 0.35) { _flankDir.x = 0; _flankDir.z = 0; return _flankDir; }
+    _flankDir.x = dx / d; _flankDir.z = dz / d;
+    return _flankDir;
   };
 
   AI.prototype._canStartAttack = function (bot, distP) {
@@ -23603,11 +23717,14 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     if (game.scene) game.scene.add(group);
 
     var hp = (data && data.hp) || def.hp;
+    // Brief 5.8: a loop is one full rotation of the four bosses (20 levels),
+    // starting at level 25. Each loop adds +35% HP and one modifier. This is the
+    // same count levelgen uses (bossLoopFor), so both agree on every level.
     var loop = 0;
     var levelNow = Math.max(1, game.levelIndex || 1);
-    if (levelNow > 20) loop = Math.floor((levelNow - 20) / 5);
+    if (levelNow >= 25) loop = Math.floor((levelNow - 25) / 20) + 1;
     if (loop > 0) {
-      var loopMul = (NS.data && typeof NS.data.bossHpMulForLoop === 'function') ? NS.data.bossHpMulForLoop(loop) : Math.pow(1.35, loop);
+      var loopMul = Math.pow(1.35, loop);
       hp = Math.round(hp * loopMul);
     }
     var name = (data && data.name) || def.name;
@@ -23684,6 +23801,8 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     this._baseRots = {};
     this._capturePartRots(parts);
     this._computeArena(b.x, b.z);
+    this._arenaFull = { minX: this.arena.minX, maxX: this.arena.maxX, minZ: this.arena.minZ, maxZ: this.arena.maxZ,
+      cx: this.arena.cx, cz: this.arena.cz, w: this.arena.w, d: this.arena.d };
 
     if (id === 'tank') this._initStacks(b, parts, group);
     if (id === 'compactor') this._hideWalls();
@@ -23956,6 +24075,9 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     this.coreOpen = true;
     this.magnetActive = false;
     this._releaseAttacks();
+    // A compacted pit must open back up: the exit gate sits on the original
+    // arena edge, so a shrunken pit would leave it unreachable after the kill.
+    this._restoreArena();
     this._puff(_v1.set(b.x, b.coreY, b.z), 30, INK);
     if (this.game.fx && typeof this.game.fx.explosion === 'function') {
       try { this.game.fx.explosion(_v1.set(b.x, b.coreY, b.z), 4.5); } catch (e) { /* ignore */ }
@@ -24636,9 +24758,18 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     for (var i = 0; i < this._walls.length; i++) this._walls[i].visible = false;
   };
 
+  Bosses.prototype._restoreArena = function () {
+    var full = this._arenaFull;
+    if (!full || !this.arena) return;
+    this.arena.minX = full.minX; this.arena.maxX = full.maxX;
+    this.arena.minZ = full.minZ; this.arena.maxZ = full.maxZ;
+    this.arena.w = full.w; this.arena.d = full.d;
+    this._hideWalls();
+  };
+
   Bosses.prototype._updateWalls = function (dt) {
     var b = this.boss;
-    if (b && b.id === 'compactor') {
+    if (b && b.id === 'compactor' && !b.dead) {
       // keep the player inside the closing pit even without fresh world boxes
       var p = this.game.player;
       if (p && p.pos) {
@@ -25242,11 +25373,12 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     if (b && typeof b === 'object') return b.id || b.type || null;
     if (!this._isBoss) return null;
     var n = (this.levelDef && this.levelDef.n) || (this.game && this.game.levelIndex) || 5;
-    if (n >= 20) {
-      var order = ['compactor', 'skimmer', 'tank', 'colossus'];
-      return order[Math.floor((n - 5) / 5) % 4];
+    // Same rotation the level generator uses (Skimmer, Tank, Colossus, Compactor).
+    var lg = NS.core && NS.core.levelgen;
+    if (lg && typeof lg.bossFor === 'function') {
+      try { var id = lg.bossFor(n); if (id) return id; } catch (e) { /* fall through */ }
     }
-    if (n >= 15) return 'colossus';
+    if (n >= 15) return n >= 20 ? 'compactor' : 'colossus';
     if (n >= 10) return 'tank';
     return 'skimmer';
   };
@@ -26933,6 +27065,37 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     }
   };
 
+  // Cover for ranged robots: the nearest walkable cell within searchR of the
+  // robot that the player cannot see (grid line test blocked by walls, crates
+  // or containers) and that lies between minD and maxD metres from the player.
+  // `hidden(x, z)`, when given, is the authoritative 3D test (eye-height ray vs
+  // world boxes, the same test as robot sight); the grid line is a fast filter.
+  Zones.prototype.findCover = function (bx, bz, px, pz, minD, maxD, searchR, hidden) {
+    if (!this._built) return null;
+    var bc = cellCol(bx), br = cellRow(bz);
+    var R = Math.max(1, Math.ceil(searchR || 6));
+    var player = { x: px, z: pz };
+    var best = null, bestD = Infinity;
+    for (var dr = -R; dr <= R; dr++) {
+      for (var dc = -R; dc <= R; dc++) {
+        var c = bc + dc, r = br + dr;
+        if (!inGrid(c, r)) continue;
+        var i = idx(c, r);
+        if (this._botBlocked[i] || this._blocked[i]) continue;
+        var x = cellX(c), z = cellZ(r);
+        var d = Math.sqrt((x - bx) * (x - bx) + (z - bz) * (z - bz));
+        if (d >= bestD || d > R) continue;
+        var dp = Math.sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
+        if (dp < minD || dp > maxD) continue;
+        if (this._losCells(player, { x: x, z: z })) continue; // visible: not cover
+        if (typeof hidden === 'function' && !hidden(x, z)) continue;
+        best = { x: x, z: z };
+        bestD = d;
+      }
+    }
+    return best;
+  };
+
   Zones.prototype.flowDir = function (x, z, out) {
     out = out || this._flowOut;
     var c = cellCol(x), r = cellRow(z);
@@ -26975,6 +27138,7 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
   Zones.prototype._startWave = function (k) {
     this._waveIndex = k;
     this._waveStart = this._time;
+    this._spawnFailT = 0;
     this._advanceTimer = -1;
     var types = (this._waves[k] || []).slice();
     this._spawnQueue = types;
@@ -26992,8 +27156,27 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     return this._aliveOwned || 0;
   };
 
-  Zones.prototype._findSpawnCell = function () {
-    var cells = this._spawnCells;
+  // Walkable cells used when a template has no 'S' spawn marks, so a wave can
+  // never be stuck waiting for a spawn that does not exist.
+  Zones.prototype._fallbackSpawnCells = function () {
+    if (this._fallbackFor === this._template && this._fallbackSpawns) return this._fallbackSpawns;
+    var out = [];
+    for (var r = 1; r < GRID - 1; r++) {
+      for (var c = 1; c < GRID - 1; c++) {
+        var i = idx(c, r);
+        if (this._blocked[i] || this._botBlocked[i]) continue;
+        out.push({ col: c, row: r });
+      }
+    }
+    this._fallbackFor = this._template;
+    this._fallbackSpawns = out;
+    return out;
+  };
+
+  // `relaxed` drops the view check and shrinks the distance to 3 m; the waves
+  // use it after a long wait so a zone can never stall on spawn placement.
+  Zones.prototype._findSpawnCell = function (relaxed) {
+    var cells = this._spawnCells.length ? this._spawnCells : this._fallbackSpawnCells();
     if (!cells.length) return null;
     var p = this.game && this.game.player;
     if (!p || !p.pos) return null;
@@ -27004,14 +27187,15 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
       var vd = p.getViewDir(_v3);
       vx = vd.x; vz = vd.z;
     }
+    var minD2 = relaxed ? 9 : 36;
     var bots = (this.game.ai && this.game.ai.bots) || [];
     for (var n = 0; n < cells.length; n++) {
       var cell = cells[(start + n) % cells.length];
       var x = cellX(cell.col), z = cellZ(cell.row);
       var dx = x - px, dz = z - pz;
       var d2 = dx * dx + dz * dz;
-      if (d2 <= 36) continue;                     // never within 6 m
-      if (d2 < 16) {
+      if (d2 <= minD2) continue;                  // never within 6 m (3 m relaxed)
+      if (!relaxed && d2 < 16) {
         var dl = Math.sqrt(d2) || 1;
         if ((dx / dl) * vx + (dz / dl) * vz > 0.64) continue; // never within 4 m in view
       }
@@ -27038,7 +27222,8 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     if (this._spawnQueue.length) {
       this._spawnTimer -= dt;
       if (this._spawnTimer <= 0) {
-        var cell = this._findSpawnCell();
+        this._spawnFailT = this._spawnFailT || 0;
+        var cell = this._findSpawnCell(this._spawnFailT > 2.5);
         if (cell) {
           var ai = this.game && this.game.ai;
           var bot = ai && ai.spawn ? ai.spawn(this._spawnQueue[0], cell.x, cell.z) : null;
@@ -27048,12 +27233,15 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
             this._spawnQueue.shift();
             this._aliveOwned = (this._aliveOwned || 0) + 1;
             this._spawnTimer = 0.09;
+            this._spawnFailT = 0;
             if (!this._spawnQueue.length) this._waveSpawned = true;
           } else {
             this._spawnTimer = 0.22;
+            this._spawnFailT += 0.22;
           }
         } else {
           this._spawnTimer = 0.25;
+          this._spawnFailT += 0.25;
         }
       }
       return;
@@ -27347,6 +27535,15 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
       this.counts[types[i]] = 0;
       if (this.meshes[types[i]]) this.meshes[types[i]].count = 0;
     }
+  };
+
+  // Level clear: every loose gem is banked, as the zone-clear vacuum would do.
+  GemSystem.prototype.collectAll = function () {
+    var list = this.list.slice();
+    this.list.length = 0;
+    var total = 0;
+    for (var i = 0; i < list.length; i++) total += list[i].value || 0;
+    if (total > 0) this.game.addGems(total);
   };
 
   GemSystem.prototype.spawnValue = function (value, x, y, z, pop) {
@@ -27714,6 +27911,7 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     this.upgrades = slot.upgrades || {};
     this.loadout = slot.loadout || this.loadout;
     this.stats = { kills: 0, deaths: 0, cores: 0, shots: 0, hits: 0, heads: 0, time: 0 };
+    this._resetStatMark();
     this.stats.totalKills = (slot.stats && slot.stats.kills) || 0;
     this.maxLevel = slot.highest || 0;
   };
@@ -27724,12 +27922,26 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     this.save.upgrades = this.upgrades;
     this.save.loadout = this.loadout;
     this.save.highest = Math.max(this.save.highest || 0, this.state === 'bench' ? this.levelIndex : Math.max(0, this.levelIndex - 1));
-    this.save.stats = this.save.stats || { kills: 0, deaths: 0, time: 0, coreHits: 0 };
-    this.save.stats.kills += this.stats.kills;
-    this.save.stats.deaths += this.stats.deaths;
-    this.save.stats.time += Math.round(this.stats.time);
-    this.save.stats.coreHits += this.stats.cores;
+    this._flushStats();
     NS.core.saves.writeSlot(this.save);
+  };
+
+  // Lifetime stats take only what this attempt added since the last flush, so
+  // the many persist() calls on the bench and garage never double-count.
+  Game.prototype._flushStats = function () {
+    if (!this.save) return;
+    var sv = this.save.stats = this.save.stats || { kills: 0, deaths: 0, time: 0, coreHits: 0 };
+    var s = this.stats, m = this._statMark || { kills: 0, deaths: 0, cores: 0, timeR: 0 };
+    var timeR = Math.round(s.time || 0);
+    sv.kills = (sv.kills || 0) + ((s.kills || 0) - m.kills);
+    sv.deaths = (sv.deaths || 0) + ((s.deaths || 0) - m.deaths);
+    sv.time = (sv.time || 0) + (timeR - m.timeR);
+    sv.coreHits = (sv.coreHits || 0) + ((s.cores || 0) - m.cores);
+    this._statMark = { kills: s.kills || 0, deaths: s.deaths || 0, cores: s.cores || 0, timeR: timeR };
+  };
+
+  Game.prototype._resetStatMark = function () {
+    this._statMark = { kills: 0, deaths: 0, cores: 0, timeR: 0 };
   };
 
   Game.prototype.startLevel = function (n, replay) {
@@ -27761,7 +27973,15 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
     this.stats = { kills: 0, deaths: 0, cores: 0, shots: 0, hits: 0, heads: 0, time: 0 };
     this.stats.gemsEarned = 0;
     this.stats.zoneKills = 0;
+    this._resetStatMark();
+    this._reviveUsed = false;
+    // Brief 6: robot damage eases 10% on a level that has failed three times.
+    var fails = (this.save && this.save.fails && this.save.fails[n]) || 0;
+    this.robotDamageScale = (NS.core && NS.core.damage && NS.core.damage.robotDamageScale)
+      ? NS.core.damage.robotDamageScale(fails) : (fails >= 3 ? 0.9 : 1);
+    this._vacuumT = 0;
     this._vacuum = false;
+    this._gemCarry = 0;
 
     this.applyUpgrades();
     this.weapons.buildLoadout(this.loadout);
@@ -27899,9 +28119,9 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
   };
 
   Game.prototype.onZoneCleared = function (index) {
+    // Game-time vacuum window: it must stop while paused or hit-stopped.
+    this._vacuumT = 3.2;
     this._vacuum = true;
-    var self = this;
-    setTimeout(function () { self._vacuum = false; }, 3200);
     if (this.audio) this.audio.gate();
     if (this.hud && this.hud.toast) {
       this.hud.toast(index + 1 >= this.zones.zoneCount ? 'Zone clear. Find the exit.' : 'Zone clear. The gate is open.');
@@ -27935,15 +28155,23 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
 
   Game.prototype.failLevel = function () {
     this.state = 'fail';
+    if (this.save) {
+      var fails = this.save.fails = this.save.fails || {};
+      fails[this.levelIndex] = (fails[this.levelIndex] || 0) + 1;
+    }
     this.persist();
     this.menus.open('fail', { level: this.levelIndex, theme: this.theme ? this.theme.name : '', gems: this.gems });
   };
 
   Game.prototype.revive = function () {
     var self = this;
+    // Brief 5.13: one revive per level attempt (reset in startLevel).
+    if (this._reviveUsed) { if (this.hud) this.hud.toast('No revive left this attempt.'); return; }
     this.platform.rewarded().then(function (res) {
+      if (self._reviveUsed) return;
       if (res === 'ok' || res === 'unavailable') {
         // stand-in builds revive without an ad so the flow is testable
+        self._reviveUsed = true;
         self.player.dead = false;
         self.player.health = Math.round(self.player.maxHealth * 0.6);
         self.player.protect(3.0);
@@ -27958,17 +28186,15 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
 
   Game.prototype.clearLevel = function () {
     if (this.state === 'results' || this.state === 'bench') return;
-    var earned = this.stats.gemsEarned || 0;
+    // Anything still on the floor is the player's: take it before the tally.
+    if (this.gemsys && this.gemsys.collectAll) this.gemsys.collectAll();
+    var earned = this.stats.gemsEarned || 0;   // replays already paid 50% in addGems
     var clearBonus = 0, noDeath = 0;
     try {
       clearBonus = NS.core.gems.clearBonus(this.levelIndex);
-      noDeath = this.stats.deaths === 0 ? Math.round(earned * 0.25) : 0;
     } catch (e) { clearBonus = 15 + 5 * this.levelIndex; }
-    if (this.replay) {
-      earned = Math.round(earned * 0.5);
-      clearBonus = Math.round(clearBonus * 0.5);
-      noDeath = 0;
-    }
+    if (this.replay) clearBonus = Math.round(clearBonus * 0.5);
+    noDeath = this.stats.deaths === 0 ? Math.round(earned * 0.25) : 0;
     this.gems += clearBonus + noDeath;
     this.stats.gemsEarned = earned + clearBonus + noDeath;
     this.stats.clearBonus = clearBonus;
@@ -28092,8 +28318,18 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
   };
 
   Game.prototype.addGems = function (n) {
-    this.gems += n;
-    this.stats.gemsEarned = (this.stats.gemsEarned || 0) + n;
+    var v = n;
+    if (this.replay && NS.core && NS.core.gems && NS.core.gems.replayPay) {
+      // Replays pay 50% per drop, carrying the fraction so the total is exact.
+      var r = NS.core.gems.replayPay(this._gemCarry, n);
+      v = r.pay;
+      this._gemCarry = r.carry;
+      if (v <= 0) return;
+    } else if (this.replay) {
+      v = Math.floor(n / 2);
+    }
+    this.gems += v;
+    this.stats.gemsEarned = (this.stats.gemsEarned || 0) + v;
     this._gemFlash = 1;
     if (this.hud) this.hud.pulseGems();
   };
@@ -28178,6 +28414,11 @@ window.INK_GLB={"bots":"Z2xURgIAAAAU/wgAhDcCAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6
       this.freeze -= dt;
       this._renderFrame(dt, true);
       return;
+    }
+
+    if (this._vacuumT > 0) {
+      this._vacuumT -= dt;
+      if (this._vacuumT <= 0) { this._vacuumT = 0; this._vacuum = false; }
     }
 
     var playing = this.state === 'play';
