@@ -221,11 +221,14 @@
     if (game.scene) game.scene.add(group);
 
     var hp = (data && data.hp) || def.hp;
+    // Brief 5.8: a loop is one full rotation of the four bosses (20 levels),
+    // starting at level 25. Each loop adds +35% HP and one modifier. This is the
+    // same count levelgen uses (bossLoopFor), so both agree on every level.
     var loop = 0;
     var levelNow = Math.max(1, game.levelIndex || 1);
-    if (levelNow > 20) loop = Math.floor((levelNow - 20) / 5);
+    if (levelNow >= 25) loop = Math.floor((levelNow - 25) / 20) + 1;
     if (loop > 0) {
-      var loopMul = (NS.data && typeof NS.data.bossHpMulForLoop === 'function') ? NS.data.bossHpMulForLoop(loop) : Math.pow(1.35, loop);
+      var loopMul = Math.pow(1.35, loop);
       hp = Math.round(hp * loopMul);
     }
     var name = (data && data.name) || def.name;
