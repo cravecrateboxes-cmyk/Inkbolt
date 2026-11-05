@@ -496,6 +496,8 @@
       slot: -1,
       homeX: x, homeZ: z,
       tokenWait: 0,
+      cover: null, coverT: 0, coverHold: 0,
+      flankSide: 0,
       magnetImmune: false
     };
     bot.facing = bot.yaw;
@@ -591,7 +593,9 @@
     var dz = p.pos.z - bot.pos.z;
     var dist = len2(dx, dz);
     if (dist > 25) return false;
-    if (dist > 0.75) {
+    // Within 6 m a robot notices you whatever way it faces (footsteps, the
+    // shots themselves), so flankers beside the player still engage.
+    if (dist > 0.75 && dist > 6) {
       var fx = Math.sin(bot.yaw), fz = Math.cos(bot.yaw);
       var dot = (dx / dist) * fx + (dz / dist) * fz;
       if (dot < 0.5) return false; // 120 degree cone
@@ -878,7 +882,7 @@
     this.level = Math.max(1, game.levelIndex || this.level);
     this.tokenMax = 3 + Math.floor(this.level / 5);
     this.hpMul = this.level <= 40 ? 1 + 0.06 * (this.level - 1) : 3.34 + 0.03 * (this.level - 40);
-    this.dmgMul = Math.min(3, 1 + 0.04 * (this.level - 1));
+    this.dmgMul = Math.min(3, 1 + 0.04 * (this.level - 1)) * (game.robotDamageScale || 1);
 
     this._readNoise();
 
@@ -1125,7 +1129,10 @@
     var keep = data.keepDist;
     var moveX = 0, moveZ = 0;
     var strafing = false;
-    if (keep) {
+    var cover = keep ? this._coverMove(bot, dt, keep, p) : 0;
+    if (cover === 1) {
+      moveX = _coverDir.x; moveZ = _coverDir.z;
+    } else if (keep && cover === 0) {
       bot.strafeT -= dt;
       if (bot.strafeT <= 0) {
         bot.strafeT = 1.0 + this._rand() * 1.2;
@@ -1143,8 +1150,12 @@
         strafing = true;
         if (!bot.canSee) { this._flow(bot, _v4); moveX = _v4.x; moveZ = _v4.z; }
       }
-    } else {
-      if (bot.canSee && distP < 18) { moveX = nx; moveZ = nz; }
+    } else if (!keep) {
+      if (bot.canSee && distP < 9 && !bot.token && this._tokenCount() >= this.tokenMax) {
+        // The attack slots are full: flank instead of piling onto the front.
+        var fd = this._flankDirection(bot, p);
+        moveX = fd.x; moveZ = fd.z;
+      } else if (bot.canSee && distP < 18) { moveX = nx; moveZ = nz; }
       else { this._flow(bot, _v4); moveX = _v4.x; moveZ = _v4.z; }
     }
 
@@ -1172,6 +1183,69 @@
     if (!this._canStartAttack(bot, distP)) return;
     if (!this._acquireToken(bot)) return;
     this._beginWindup(bot, distP);
+  };
+
+  // Ranged robots (Gunner, Tosser, Drone) take cover when they are spotted and
+  // cannot attack yet, hold there, and step out again when they can fire.
+  // Returns 0 = no cover behaviour, 1 = moving to cover, 2 = holding cover.
+  var _coverDir = { x: 0, z: 0 };
+  var _hideEye = new THREE.Vector3(), _hideDir = new THREE.Vector3();
+  // Eye-height ray from the player to a candidate cell (chest height), the same
+  // kind of test robots use to see the player, so "cover" really breaks sight.
+  AI.prototype._hiddenTest = function (px, pz) {
+    var world = this.game.world;
+    return function (x, z) {
+      if (!world || typeof world.raycast !== 'function') return true;
+      _hideEye.set(px, 1.55, pz);
+      _hideDir.set(x - px, 1.1 - 1.55, z - pz);
+      var len = _hideDir.length();
+      if (len < 0.01) return false;
+      _hideDir.multiplyScalar(1 / len);
+      return !!world.raycast(_hideEye, _hideDir, len - 0.25);
+    };
+  };
+
+  AI.prototype._coverMove = function (bot, dt, keep, p) {
+    var z = this.game.zones;
+    var needCover = bot.canSee && (bot.cool > 0 || (this._tokenCount() >= this.tokenMax && !bot.token));
+    if (needCover) {
+      bot.coverHold = 0;
+      if (!bot.cover || bot.coverT <= 0) {
+        bot.coverT = 0.7;
+        bot.cover = (z && z.findCover)
+          ? z.findCover(bot.pos.x, bot.pos.z, p.pos.x, p.pos.z, keep[0] - 1.5, keep[1] + 2, 6, this._hiddenTest(p.pos.x, p.pos.z))
+          : null;
+      }
+      bot.coverT -= dt;
+      if (!bot.cover) return 0;
+      var dx = bot.cover.x - bot.pos.x, dz = bot.cover.z - bot.pos.z;
+      var d = len2(dx, dz);
+      if (d > 0.45) { _coverDir.x = dx / d; _coverDir.z = dz / d; return 1; }
+      return 2;
+    }
+    if (!bot.cover) return 0;
+    if (bot.canSee) { bot.cover = null; return 0; }     // can fire now: leave cover
+    bot.coverHold = (bot.coverHold || 0) + dt;          // hidden: hold, then peek
+    if (bot.coverHold > 2.4) { bot.cover = null; bot.coverHold = 0; return 0; }
+    return 2;
+  };
+
+  // Chasers without an attack token circle the player on their assigned flank
+  // (about 90 degrees off the player's facing) instead of crowding the front.
+  var _flankDir = { x: 0, z: 0 };
+  AI.prototype._flankDirection = function (bot, p) {
+    if (!bot.flankSide) bot.flankSide = (bot.uid % 2) ? 1 : -1;
+    var yaw = p.yaw || 0;
+    var fwd = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
+    var jitter = ((bot.uid % 7) - 3) * 0.12;
+    var a = fwd + bot.flankSide * (Math.PI / 2 + jitter);
+    var tx = p.pos.x + Math.cos(a) * 4.6;
+    var tz = p.pos.z + Math.sin(a) * 4.6;
+    var dx = tx - bot.pos.x, dz = tz - bot.pos.z;
+    var d = len2(dx, dz);
+    if (d < 0.35) { _flankDir.x = 0; _flankDir.z = 0; return _flankDir; }
+    _flankDir.x = dx / d; _flankDir.z = dz / d;
+    return _flankDir;
   };
 
   AI.prototype._canStartAttack = function (bot, distP) {

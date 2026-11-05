@@ -40,6 +40,12 @@
     if (res === false || res === null || res === undefined) return false;
     return !!(res.grounded || res.onGround);
   }
+  var RECOIL_RECOVER_DPS = 12;
+  function moveToward(v, target, step) {
+    if (v > target) return Math.max(target, v - step);
+    if (v < target) return Math.min(target, v + step);
+    return v;
+  }
   function wrapAngle(a) {
     while (a > Math.PI) a -= Math.PI * 2;
     while (a < -Math.PI) a += Math.PI * 2;
@@ -447,12 +453,11 @@
     this._roll += (rollTarget - this._roll) * Math.min(1, dt * 9);
     if (Math.abs(this._roll) < 0.00004) this._roll = 0;
 
-    // recoil punch returns over about 0.18 s
-    var rec = Math.exp(-dt * 16);
-    this._recoilPitch *= rec;
-    this._recoilYaw *= rec;
-    if (Math.abs(this._recoilPitch) < 0.002) this._recoilPitch = 0;
-    if (Math.abs(this._recoilYaw) < 0.002) this._recoilYaw = 0;
+    // Recoil is a real aim offset that recovers linearly at 12 deg/s (brief 5.2),
+    // so sustained fire lifts the view and a single shot settles in a beat.
+    var step = RECOIL_RECOVER_DPS * dt;
+    this._recoilPitch = moveToward(this._recoilPitch, 0, step);
+    this._recoilYaw = moveToward(this._recoilYaw, 0, step);
 
     // keep yaw bounded for camera/HUD precision (it stays continuous visually)
     this.yaw = wrapAngle(this.yaw);

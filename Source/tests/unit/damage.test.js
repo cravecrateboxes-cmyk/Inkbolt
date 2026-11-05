@@ -181,3 +181,11 @@ test('unknown or missing weapon data never returns NaN', () => {
   assert.equal(damage.weaponDamage(noFalloff, { dist: 999 }), 10);
   assert.equal(damage.falloffMul('none', 500), 1);
 });
+
+test("robot damage eases 10% only after three failed attempts", () => {
+  assert.equal(damage.robotDamageScale(0), 1);
+  assert.equal(damage.robotDamageScale(2), 1);
+  assert.equal(damage.robotDamageScale(3), 0.9);
+  assert.equal(damage.robotDamageScale(7), 0.9);
+  assert.equal(damage.robotDamageScale(undefined), 1);
+});

@@ -302,6 +302,8 @@
     this._baseRots = {};
     this._capturePartRots(parts);
     this._computeArena(b.x, b.z);
+    this._arenaFull = { minX: this.arena.minX, maxX: this.arena.maxX, minZ: this.arena.minZ, maxZ: this.arena.maxZ,
+      cx: this.arena.cx, cz: this.arena.cz, w: this.arena.w, d: this.arena.d };
 
     if (id === 'tank') this._initStacks(b, parts, group);
     if (id === 'compactor') this._hideWalls();
@@ -574,6 +576,9 @@
     this.coreOpen = true;
     this.magnetActive = false;
     this._releaseAttacks();
+    // A compacted pit must open back up: the exit gate sits on the original
+    // arena edge, so a shrunken pit would leave it unreachable after the kill.
+    this._restoreArena();
     this._puff(_v1.set(b.x, b.coreY, b.z), 30, INK);
     if (this.game.fx && typeof this.game.fx.explosion === 'function') {
       try { this.game.fx.explosion(_v1.set(b.x, b.coreY, b.z), 4.5); } catch (e) { /* ignore */ }
@@ -1254,9 +1259,18 @@
     for (var i = 0; i < this._walls.length; i++) this._walls[i].visible = false;
   };
 
+  Bosses.prototype._restoreArena = function () {
+    var full = this._arenaFull;
+    if (!full || !this.arena) return;
+    this.arena.minX = full.minX; this.arena.maxX = full.maxX;
+    this.arena.minZ = full.minZ; this.arena.maxZ = full.maxZ;
+    this.arena.w = full.w; this.arena.d = full.d;
+    this._hideWalls();
+  };
+
   Bosses.prototype._updateWalls = function (dt) {
     var b = this.boss;
-    if (b && b.id === 'compactor') {
+    if (b && b.id === 'compactor' && !b.dead) {
       // keep the player inside the closing pit even without fresh world boxes
       var p = this.game.player;
       if (p && p.pos) {

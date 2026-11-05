@@ -63,6 +63,15 @@
     }
   };
 
+  // Level clear: every loose gem is banked, as the zone-clear vacuum would do.
+  GemSystem.prototype.collectAll = function () {
+    var list = this.list.slice();
+    this.list.length = 0;
+    var total = 0;
+    for (var i = 0; i < list.length; i++) total += list[i].value || 0;
+    if (total > 0) this.game.addGems(total);
+  };
+
   GemSystem.prototype.spawnValue = function (value, x, y, z, pop) {
     var rest = value;
     var types = [];
@@ -428,6 +437,7 @@
     this.upgrades = slot.upgrades || {};
     this.loadout = slot.loadout || this.loadout;
     this.stats = { kills: 0, deaths: 0, cores: 0, shots: 0, hits: 0, heads: 0, time: 0 };
+    this._resetStatMark();
     this.stats.totalKills = (slot.stats && slot.stats.kills) || 0;
     this.maxLevel = slot.highest || 0;
   };
@@ -438,12 +448,26 @@
     this.save.upgrades = this.upgrades;
     this.save.loadout = this.loadout;
     this.save.highest = Math.max(this.save.highest || 0, this.state === 'bench' ? this.levelIndex : Math.max(0, this.levelIndex - 1));
-    this.save.stats = this.save.stats || { kills: 0, deaths: 0, time: 0, coreHits: 0 };
-    this.save.stats.kills += this.stats.kills;
-    this.save.stats.deaths += this.stats.deaths;
-    this.save.stats.time += Math.round(this.stats.time);
-    this.save.stats.coreHits += this.stats.cores;
+    this._flushStats();
     NS.core.saves.writeSlot(this.save);
+  };
+
+  // Lifetime stats take only what this attempt added since the last flush, so
+  // the many persist() calls on the bench and garage never double-count.
+  Game.prototype._flushStats = function () {
+    if (!this.save) return;
+    var sv = this.save.stats = this.save.stats || { kills: 0, deaths: 0, time: 0, coreHits: 0 };
+    var s = this.stats, m = this._statMark || { kills: 0, deaths: 0, cores: 0, timeR: 0 };
+    var timeR = Math.round(s.time || 0);
+    sv.kills = (sv.kills || 0) + ((s.kills || 0) - m.kills);
+    sv.deaths = (sv.deaths || 0) + ((s.deaths || 0) - m.deaths);
+    sv.time = (sv.time || 0) + (timeR - m.timeR);
+    sv.coreHits = (sv.coreHits || 0) + ((s.cores || 0) - m.cores);
+    this._statMark = { kills: s.kills || 0, deaths: s.deaths || 0, cores: s.cores || 0, timeR: timeR };
+  };
+
+  Game.prototype._resetStatMark = function () {
+    this._statMark = { kills: 0, deaths: 0, cores: 0, timeR: 0 };
   };
 
   Game.prototype.startLevel = function (n, replay) {
@@ -475,7 +499,15 @@
     this.stats = { kills: 0, deaths: 0, cores: 0, shots: 0, hits: 0, heads: 0, time: 0 };
     this.stats.gemsEarned = 0;
     this.stats.zoneKills = 0;
+    this._resetStatMark();
+    this._reviveUsed = false;
+    // Brief 6: robot damage eases 10% on a level that has failed three times.
+    var fails = (this.save && this.save.fails && this.save.fails[n]) || 0;
+    this.robotDamageScale = (NS.core && NS.core.damage && NS.core.damage.robotDamageScale)
+      ? NS.core.damage.robotDamageScale(fails) : (fails >= 3 ? 0.9 : 1);
+    this._vacuumT = 0;
     this._vacuum = false;
+    this._gemCarry = 0;
 
     this.applyUpgrades();
     this.weapons.buildLoadout(this.loadout);
@@ -613,9 +645,9 @@
   };
 
   Game.prototype.onZoneCleared = function (index) {
+    // Game-time vacuum window: it must stop while paused or hit-stopped.
+    this._vacuumT = 3.2;
     this._vacuum = true;
-    var self = this;
-    setTimeout(function () { self._vacuum = false; }, 3200);
     if (this.audio) this.audio.gate();
     if (this.hud && this.hud.toast) {
       this.hud.toast(index + 1 >= this.zones.zoneCount ? 'Zone clear. Find the exit.' : 'Zone clear. The gate is open.');
@@ -649,15 +681,23 @@
 
   Game.prototype.failLevel = function () {
     this.state = 'fail';
+    if (this.save) {
+      var fails = this.save.fails = this.save.fails || {};
+      fails[this.levelIndex] = (fails[this.levelIndex] || 0) + 1;
+    }
     this.persist();
     this.menus.open('fail', { level: this.levelIndex, theme: this.theme ? this.theme.name : '', gems: this.gems });
   };
 
   Game.prototype.revive = function () {
     var self = this;
+    // Brief 5.13: one revive per level attempt (reset in startLevel).
+    if (this._reviveUsed) { if (this.hud) this.hud.toast('No revive left this attempt.'); return; }
     this.platform.rewarded().then(function (res) {
+      if (self._reviveUsed) return;
       if (res === 'ok' || res === 'unavailable') {
         // stand-in builds revive without an ad so the flow is testable
+        self._reviveUsed = true;
         self.player.dead = false;
         self.player.health = Math.round(self.player.maxHealth * 0.6);
         self.player.protect(3.0);
@@ -672,17 +712,15 @@
 
   Game.prototype.clearLevel = function () {
     if (this.state === 'results' || this.state === 'bench') return;
-    var earned = this.stats.gemsEarned || 0;
+    // Anything still on the floor is the player's: take it before the tally.
+    if (this.gemsys && this.gemsys.collectAll) this.gemsys.collectAll();
+    var earned = this.stats.gemsEarned || 0;   // replays already paid 50% in addGems
     var clearBonus = 0, noDeath = 0;
     try {
       clearBonus = NS.core.gems.clearBonus(this.levelIndex);
-      noDeath = this.stats.deaths === 0 ? Math.round(earned * 0.25) : 0;
     } catch (e) { clearBonus = 15 + 5 * this.levelIndex; }
-    if (this.replay) {
-      earned = Math.round(earned * 0.5);
-      clearBonus = Math.round(clearBonus * 0.5);
-      noDeath = 0;
-    }
+    if (this.replay) clearBonus = Math.round(clearBonus * 0.5);
+    noDeath = this.stats.deaths === 0 ? Math.round(earned * 0.25) : 0;
     this.gems += clearBonus + noDeath;
     this.stats.gemsEarned = earned + clearBonus + noDeath;
     this.stats.clearBonus = clearBonus;
@@ -806,8 +844,18 @@
   };
 
   Game.prototype.addGems = function (n) {
-    this.gems += n;
-    this.stats.gemsEarned = (this.stats.gemsEarned || 0) + n;
+    var v = n;
+    if (this.replay && NS.core && NS.core.gems && NS.core.gems.replayPay) {
+      // Replays pay 50% per drop, carrying the fraction so the total is exact.
+      var r = NS.core.gems.replayPay(this._gemCarry, n);
+      v = r.pay;
+      this._gemCarry = r.carry;
+      if (v <= 0) return;
+    } else if (this.replay) {
+      v = Math.floor(n / 2);
+    }
+    this.gems += v;
+    this.stats.gemsEarned = (this.stats.gemsEarned || 0) + v;
     this._gemFlash = 1;
     if (this.hud) this.hud.pulseGems();
   };
@@ -892,6 +940,11 @@
       this.freeze -= dt;
       this._renderFrame(dt, true);
       return;
+    }
+
+    if (this._vacuumT > 0) {
+      this._vacuumT -= dt;
+      if (this._vacuumT <= 0) { this._vacuumT = 0; this._vacuum = false; }
     }
 
     var playing = this.state === 'play';

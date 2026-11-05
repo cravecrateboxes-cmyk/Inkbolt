@@ -207,6 +207,16 @@
     s.stats.deaths = Math.max(0, intOr(s.stats.deaths, 0));
     s.stats.time = Math.max(0, intOr(s.stats.time, 0));
     s.stats.coreHits = Math.max(0, intOr(s.stats.coreHits, 0));
+    // Failed attempts per level (brief 6: robot damage eases after 3 fails).
+    var fails = {};
+    if (s.fails && typeof s.fails === 'object') {
+      for (var fk in s.fails) {
+        if (!Object.prototype.hasOwnProperty.call(s.fails, fk)) continue;
+        var fv = Math.max(0, intOr(s.fails[fk], 0));
+        if (fv > 0) fails[fk] = fv;
+      }
+    }
+    s.fails = fails;
     s.seed = (intOr(s.seed, 0) || randomSeed()) >>> 0;
     s.saved = intOr(s.saved, Date.now());
     return s;

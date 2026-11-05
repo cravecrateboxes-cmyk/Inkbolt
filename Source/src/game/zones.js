@@ -242,11 +242,12 @@
     if (b && typeof b === 'object') return b.id || b.type || null;
     if (!this._isBoss) return null;
     var n = (this.levelDef && this.levelDef.n) || (this.game && this.game.levelIndex) || 5;
-    if (n >= 20) {
-      var order = ['compactor', 'skimmer', 'tank', 'colossus'];
-      return order[Math.floor((n - 5) / 5) % 4];
+    // Same rotation the level generator uses (Skimmer, Tank, Colossus, Compactor).
+    var lg = NS.core && NS.core.levelgen;
+    if (lg && typeof lg.bossFor === 'function') {
+      try { var id = lg.bossFor(n); if (id) return id; } catch (e) { /* fall through */ }
     }
-    if (n >= 15) return 'colossus';
+    if (n >= 15) return n >= 20 ? 'compactor' : 'colossus';
     if (n >= 10) return 'tank';
     return 'skimmer';
   };
@@ -1933,6 +1934,37 @@
     }
   };
 
+  // Cover for ranged robots: the nearest walkable cell within searchR of the
+  // robot that the player cannot see (grid line test blocked by walls, crates
+  // or containers) and that lies between minD and maxD metres from the player.
+  // `hidden(x, z)`, when given, is the authoritative 3D test (eye-height ray vs
+  // world boxes, the same test as robot sight); the grid line is a fast filter.
+  Zones.prototype.findCover = function (bx, bz, px, pz, minD, maxD, searchR, hidden) {
+    if (!this._built) return null;
+    var bc = cellCol(bx), br = cellRow(bz);
+    var R = Math.max(1, Math.ceil(searchR || 6));
+    var player = { x: px, z: pz };
+    var best = null, bestD = Infinity;
+    for (var dr = -R; dr <= R; dr++) {
+      for (var dc = -R; dc <= R; dc++) {
+        var c = bc + dc, r = br + dr;
+        if (!inGrid(c, r)) continue;
+        var i = idx(c, r);
+        if (this._botBlocked[i] || this._blocked[i]) continue;
+        var x = cellX(c), z = cellZ(r);
+        var d = Math.sqrt((x - bx) * (x - bx) + (z - bz) * (z - bz));
+        if (d >= bestD || d > R) continue;
+        var dp = Math.sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
+        if (dp < minD || dp > maxD) continue;
+        if (this._losCells(player, { x: x, z: z })) continue; // visible: not cover
+        if (typeof hidden === 'function' && !hidden(x, z)) continue;
+        best = { x: x, z: z };
+        bestD = d;
+      }
+    }
+    return best;
+  };
+
   Zones.prototype.flowDir = function (x, z, out) {
     out = out || this._flowOut;
     var c = cellCol(x), r = cellRow(z);
@@ -1975,6 +2007,7 @@
   Zones.prototype._startWave = function (k) {
     this._waveIndex = k;
     this._waveStart = this._time;
+    this._spawnFailT = 0;
     this._advanceTimer = -1;
     var types = (this._waves[k] || []).slice();
     this._spawnQueue = types;
@@ -1992,8 +2025,27 @@
     return this._aliveOwned || 0;
   };
 
-  Zones.prototype._findSpawnCell = function () {
-    var cells = this._spawnCells;
+  // Walkable cells used when a template has no 'S' spawn marks, so a wave can
+  // never be stuck waiting for a spawn that does not exist.
+  Zones.prototype._fallbackSpawnCells = function () {
+    if (this._fallbackFor === this._template && this._fallbackSpawns) return this._fallbackSpawns;
+    var out = [];
+    for (var r = 1; r < GRID - 1; r++) {
+      for (var c = 1; c < GRID - 1; c++) {
+        var i = idx(c, r);
+        if (this._blocked[i] || this._botBlocked[i]) continue;
+        out.push({ col: c, row: r });
+      }
+    }
+    this._fallbackFor = this._template;
+    this._fallbackSpawns = out;
+    return out;
+  };
+
+  // `relaxed` drops the view check and shrinks the distance to 3 m; the waves
+  // use it after a long wait so a zone can never stall on spawn placement.
+  Zones.prototype._findSpawnCell = function (relaxed) {
+    var cells = this._spawnCells.length ? this._spawnCells : this._fallbackSpawnCells();
     if (!cells.length) return null;
     var p = this.game && this.game.player;
     if (!p || !p.pos) return null;
@@ -2004,14 +2056,15 @@
       var vd = p.getViewDir(_v3);
       vx = vd.x; vz = vd.z;
     }
+    var minD2 = relaxed ? 9 : 36;
     var bots = (this.game.ai && this.game.ai.bots) || [];
     for (var n = 0; n < cells.length; n++) {
       var cell = cells[(start + n) % cells.length];
       var x = cellX(cell.col), z = cellZ(cell.row);
       var dx = x - px, dz = z - pz;
       var d2 = dx * dx + dz * dz;
-      if (d2 <= 36) continue;                     // never within 6 m
-      if (d2 < 16) {
+      if (d2 <= minD2) continue;                  // never within 6 m (3 m relaxed)
+      if (!relaxed && d2 < 16) {
         var dl = Math.sqrt(d2) || 1;
         if ((dx / dl) * vx + (dz / dl) * vz > 0.64) continue; // never within 4 m in view
       }
@@ -2038,7 +2091,8 @@
     if (this._spawnQueue.length) {
       this._spawnTimer -= dt;
       if (this._spawnTimer <= 0) {
-        var cell = this._findSpawnCell();
+        this._spawnFailT = this._spawnFailT || 0;
+        var cell = this._findSpawnCell(this._spawnFailT > 2.5);
         if (cell) {
           var ai = this.game && this.game.ai;
           var bot = ai && ai.spawn ? ai.spawn(this._spawnQueue[0], cell.x, cell.z) : null;
@@ -2048,12 +2102,15 @@
             this._spawnQueue.shift();
             this._aliveOwned = (this._aliveOwned || 0) + 1;
             this._spawnTimer = 0.09;
+            this._spawnFailT = 0;
             if (!this._spawnQueue.length) this._waveSpawned = true;
           } else {
             this._spawnTimer = 0.22;
+            this._spawnFailT += 0.22;
           }
         } else {
           this._spawnTimer = 0.25;
+          this._spawnFailT += 0.25;
         }
       }
       return;

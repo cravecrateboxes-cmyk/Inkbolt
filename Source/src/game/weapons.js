@@ -2799,7 +2799,13 @@
     dt = clamp(dt || 0, 0, 0.1);
     this._now += dt;
     this._sinceShot += dt;
-    if (this._sinceShot >= 0.4 && this._burstShots > 0) this._burstShots = 0;
+    // The climb pattern restarts only once the view kick has recovered (or
+    // after a long pause), so a quick re-tap keeps the burst's climb.
+    if (this._burstShots > 0 && this._sinceShot >= 0.4) {
+      var pl = this.game && this.game.player;
+      var kick = pl ? Math.max(Math.abs(pl._recoilPitch || 0), Math.abs(pl._recoilYaw || 0)) : 0;
+      if (kick < 0.05 || this._sinceShot >= 1.5) this._burstShots = 0;
+    }
     if (this._cooldown > 0) this._cooldown = Math.max(0, this._cooldown - dt);
     if (this._cycleT > 0) this._cycleT = Math.max(0, this._cycleT - dt);
     if (this._comboT > 0) this._comboT = Math.max(0, this._comboT - dt);

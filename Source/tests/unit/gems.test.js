@@ -83,10 +83,31 @@ test('level payout combines kills, clear bonus, no-death and replay', () => {
   const mix = { crawler: 10, shieldbot: 2 };
   // 10*1 + 2*5 = 20, + clear bonus 20 at level 1 = 40.
   assert.equal(gems.levelPayout(mix, 1, {}), 40);
-  // No death: 40 + 10 = 50.
-  assert.equal(gems.levelPayout(mix, 1, {}, { noDeath: true }), 50);
+  // No death: 25% of the robot gems (20), not of the clear bonus: 40 + 5 = 45.
+  assert.equal(gems.levelPayout(mix, 1, {}, { noDeath: true }), 45);
   // Replay: half of 40 = 20.
   assert.equal(gems.levelPayout(mix, 1, {}, { replay: true }), 20);
+});
+
+test('replay drops pay exactly half over a level, carrying fractions', () => {
+  // Twenty one-gem chips in a replay: 10 gems banked, no rounding loss.
+  let carry = 0, paid = 0;
+  for (let i = 0; i < 20; i++) {
+    const r = gems.replayPay(carry, 1);
+    paid += r.pay; carry = r.carry;
+  }
+  assert.equal(paid, 10);
+  // A mix of shards and chips still lands on half the total.
+  carry = 0; paid = 0;
+  const drops = [5, 5, 1, 1, 25, 1];           // total 38 -> 19
+  for (const d of drops) { const r = gems.replayPay(carry, d); paid += r.pay; carry = r.carry; }
+  assert.equal(paid, 19);
+  assert.ok(carry >= 0 && carry < 1, 'carry stays a fraction');
+});
+
+test('replayPay ignores bad input without going negative', () => {
+  assert.deepEqual(gems.replayPay(undefined, 0), { pay: 0, carry: 0 });
+  assert.deepEqual(gems.replayPay(NaN, 1), { pay: 0, carry: 0.5 });
 });
 
 test('unknown robots fall back to a Chip instead of NaN', () => {

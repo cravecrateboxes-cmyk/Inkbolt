@@ -91,17 +91,27 @@
   // then replay at 50%. Used by results and by the tuning tests.
   function levelPayout(mix, level, upg, opts) {
     opts = opts || {};
-    var total = 0;
+    var robots = 0;
     if (mix) {
       for (var id in mix) {
         if (!Object.prototype.hasOwnProperty.call(mix, id)) continue;
-        total += robotValue(id, level, upg) * (Number(mix[id]) || 0);
+        robots += robotValue(id, level, upg) * (Number(mix[id]) || 0);
       }
     }
-    total += clearBonus(level);
-    if (opts.noDeath) total += noDeathBonus(total);
+    // Brief 5.10: the no-death bonus is 25% of the gems earned from robots,
+    // not of the clear bonus.
+    var total = robots + clearBonus(level);
+    if (opts.noDeath) total += noDeathBonus(robots);
     if (opts.replay) total = replayMul(total);
     return total;
+  }
+
+  // Replays pay 50% per drop. Returns the whole gems to bank for a drop of `n`
+  // and the fraction to carry forward, so a level's total is exact.
+  function replayPay(carry, n) {
+    var sum = (Number(carry) || 0) + (Number(n) || 0) * 0.5;
+    var pay = Math.floor(sum + 1e-9);
+    return { pay: pay, carry: Math.max(0, sum - pay) };
   }
 
   var api = {
@@ -115,6 +125,7 @@
     clearBonus: clearBonus,
     noDeathBonus: noDeathBonus,
     replayMul: replayMul,
+    replayPay: replayPay,
     levelPayout: levelPayout
   };
 

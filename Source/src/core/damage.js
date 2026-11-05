@@ -159,10 +159,18 @@
     return 1 - d / r;
   }
 
+  // Brief 6: after 3 failed attempts on one level, robot damage drops 10% for
+  // that level only. Returns the multiplier applied to robot damage.
+  function robotDamageScale(failedAttempts) {
+    var n = Number(failedAttempts) || 0;
+    return n >= 3 ? 0.9 : 1;
+  }
+
   var api = {
     FALLOFF: FALLOFF,
     CORE_MUL: CORE_MUL,
     SELF_CAP: SELF_CAP,
+    robotDamageScale: robotDamageScale,
     falloffMul: falloffMul,
     coreMul: coreMul,
     hitZone: hitZone,
